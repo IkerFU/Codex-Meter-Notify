@@ -92,10 +92,13 @@ public final class CursorUsageApi {
                         && snapshot.additionalLimits.isEmpty()) {
                     throw new Exception("Cursor returned no recognizable usage data.");
                 }
+                snapshot = withGrokBotUsage(context, snapshot, tokens.accessToken);
                 if (!ProviderPreferences.saveSnapshot(context, PROVIDER, snapshot)) {
                     throw new Exception("Usage was received, but it could not be saved on this device.");
                 }
                 UsageHistoryRecorder.record(context, PROVIDER, snapshot);
+                CursorAlertNotifier.onCursorUsageUpdated(context, snapshot,
+                        CursorUsageParser.onDemandUsedCents(usage.body));
                 DiagnosticLog.info(context, "refresh", "cursor_usage_refresh_succeeded",
                         "duration_ms", SystemClock.elapsedRealtime() - started,
                         "plan_window", snapshot.weekly != null ? "weekly"
@@ -213,6 +216,36 @@ public final class CursorUsageApi {
         if (expires <= 0L) expires = System.currentTimeMillis() + 24L * 60L * 60L * 1000L;
         return new AuthTokens(parsed.accessToken, parsed.refreshToken, "", expires,
                 parsed.authId, CursorApi.email(parsed.accessToken));
+    }
+
+    /**
+     * Optional Grok Bot weekly meter. Failures keep the last cached card when there is one and
+     * never fail the Cursor usage refresh.
+     */
+    private static UsageSnapshot withGrokBotUsage(Context context, UsageSnapshot snapshot,
+            String accessToken) {
+        UsageLimit grok = null;
+        boolean fetched = false;
+        try {
+            Response sand = request(context, "cursor_sand_usage", CursorApi.SAND_USAGE_URL, "{}",
+                    accessToken);
+            if (sand.status >= 200 && sand.status < 300
+                    && !CursorApi.isUnauthenticated(sand.status, sand.body)) {
+                grok = CursorSandUsageParser.parseLimit(sand.body);
+                fetched = true;
+            } else {
+                DiagnosticLog.warn(context, "refresh", "cursor_sand_usage_unavailable",
+                        "status", sand.status);
+            }
+        } catch (Exception sandError) {
+            DiagnosticLog.warn(context, "refresh", "cursor_sand_usage_failed",
+                    "error", sandError.getClass().getSimpleName());
+        }
+        if (!fetched) {
+            grok = CursorSandUsageParser.findLimit(
+                    ProviderPreferences.loadSnapshot(context, PROVIDER));
+        }
+        return CursorUsageParser.withExtraLimit(snapshot, grok);
     }
 
     /** POST with a JSON body when {@code body} is set, otherwise GET. */

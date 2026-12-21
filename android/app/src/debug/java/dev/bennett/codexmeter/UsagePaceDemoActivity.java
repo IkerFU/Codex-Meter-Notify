@@ -192,6 +192,9 @@ public final class UsagePaceDemoActivity extends Activity {
                 + "\"fetched_at\":" + (now - 600000) + "}";
         String cursor = "{\"plan_type\":\"pro\",\"allowed\":true,\"limit_reached\":false,"
                 + "\"monthly\":" + window(27, 2592000, nowSeconds + 11 * 86400) + ","
+                + "\"additional_limits\":[{\"id\":\"cursor_grok_bot\",\"name\":\"Grok Bot\","
+                + "\"metered_feature\":\"\",\"allowed\":true,\"limit_reached\":false,"
+                + "\"primary\":" + window(42, 604800, nowSeconds + 3 * 86400) + "}],"
                 + "\"fetched_at\":" + (now - 900000) + "}";
         seedProvider(UsageProvider.CLAUDE_CODE, claude);
         seedProvider(UsageProvider.CURSOR, cursor);

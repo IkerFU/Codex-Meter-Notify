@@ -132,7 +132,8 @@ public final class WidgetMeters {
     /**
      * Catalog of meters that can be offered in widget config. Model-specific additional limits
      * (for example GPT-5.3-Codex-Spark) stay on the in-app dashboard only — widgets stick to the
-     * Codex 5-hour/weekly windows plus next-reset and reset-credit helpers.
+     * Codex 5-hour/weekly windows plus next-reset and reset-credit helpers. Cursor's Grok Bot
+     * weekly meter and on-demand spend are offered when that snapshot reports them.
      */
     public static List<String> availableKeys(UsageSnapshot snapshot) {
         LinkedHashSet<String> keys = new LinkedHashSet<>();
@@ -140,7 +141,21 @@ public final class WidgetMeters {
         keys.add(WEEKLY);
         keys.add(NEXT_RESET);
         keys.add(RESET_CREDITS);
+        if (snapshot != null) {
+            for (UsageLimit limit : snapshot.additionalLimits) {
+                if (isCursorWidgetLimit(limit)) {
+                    keys.add(limitPrimaryKey(limit));
+                }
+            }
+        }
         return new ArrayList<>(keys);
+    }
+
+    /** Cursor extra meters a home widget may show next to included usage. */
+    public static boolean isCursorWidgetLimit(UsageLimit limit) {
+        if (limit == null || limit.id == null) return false;
+        String id = limit.id.toLowerCase(Locale.ROOT);
+        return "cursor_grok_bot".equals(id) || "cursor_on_demand".equals(id);
     }
 
     /**
@@ -338,6 +353,10 @@ public final class WidgetMeters {
         if (WEEKLY.equals(key)) {
             return snapshot.longWindow();
         }
+        UsageLimit limit = findLimit(key, snapshot);
+        if (limit != null) {
+            return isLimitPrimary(key) ? limit.primary : limit.secondary;
+        }
         return null;
     }
 
@@ -363,6 +382,9 @@ public final class WidgetMeters {
         UsageLimit limit = findLimit(key, snapshot);
         if (limit != null) {
             String base = shortLimitName(limit.displayName());
+            if (limit.secondary == null) {
+                return base;
+            }
             if (key.endsWith(PRIMARY_SUFFIX)) {
                 return base + " 5h";
             }
@@ -390,6 +412,9 @@ public final class WidgetMeters {
         UsageLimit limit = findLimit(key, snapshot);
         if (limit != null) {
             String name = limit.displayName();
+            if (limit.secondary == null) {
+                return name;
+            }
             if (key.endsWith(PRIMARY_SUFFIX)) {
                 return name + " · 5 hours";
             }

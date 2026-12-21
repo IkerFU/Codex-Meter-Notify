@@ -54,6 +54,33 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        android:key="notification_cursor_category"
+        android:title="Cursor usage">
+        <SwitchPreferenceCompat
+            android:key="cursor_included_alert_ui"
+            android:summary="Notify when included Cursor usage reaches the threshold"
+            android:title="Included usage alerts" />
+        <ListPreference
+            android:entries="@array/cursor_alert_threshold_entries"
+            android:entryValues="@array/cursor_alert_threshold_values"
+            android:key="cursor_included_threshold_ui"
+            android:title="Included usage threshold" />
+        <SwitchPreferenceCompat
+            android:key="cursor_grok_alert_ui"
+            android:summary="Notify when Grok Bot weekly usage reaches the threshold"
+            android:title="Grok Bot weekly alerts" />
+        <ListPreference
+            android:entries="@array/cursor_alert_threshold_entries"
+            android:entryValues="@array/cursor_alert_threshold_values"
+            android:key="cursor_grok_threshold_ui"
+            android:title="Grok Bot weekly threshold" />
+        <SwitchPreferenceCompat
+            android:key="cursor_on_demand_alert_ui"
+            android:summary="Notify once when any on-demand spend appears in the billing cycle"
+            android:title="On-demand spend alerts" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
         android:key="notification_troubleshooting_category"
         android:title="Troubleshooting">
         <Preference

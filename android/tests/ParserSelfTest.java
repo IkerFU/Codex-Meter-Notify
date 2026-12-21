@@ -75,6 +75,8 @@ public final class ParserSelfTest {
         testClaudeUsageParsing();
         testClaudeOAuthRequests();
         testCursorUsageParsing();
+        testCursorSandUsageParsing();
+        testCursorUsageAlerts();
         testCursorAuth();
         System.out.println("All parser, updater, OAuth, onboarding, and widget-option self-tests passed.");
     }
@@ -3131,6 +3133,119 @@ public final class ParserSelfTest {
         check(CursorApi.isRefreshDue(100 * minute, 80 * minute,
                 CursorApi.BACKGROUND_INTERVAL_MILLIS), "Cursor background refresh runs");
         System.out.println("Cursor auth: PKCE poll login, JWT expiry, refresh verified.");
+    }
+
+    private static void testCursorSandUsageParsing() throws Exception {
+        check(CursorApi.SAND_USAGE_URL.equals(
+                        "https://api2.cursor.sh/aiserver.v1.DashboardService/GetSandUsageStatus"),
+                "Grok Bot usage uses the Sand Connect RPC");
+        String body = "{\"usagePercent\":42.4,\"currentPeriodStart\":\"2026-12-14T00:00:00Z\","
+                + "\"nextResetTimestampUtc\":\"2026-12-21T00:00:00Z\","
+                + "\"hasAvailableUsage\":true,\"hasNonZeroIncludedLimit\":true,"
+                + "\"onDemandSettings\":{\"enabled\":true},"
+                + "\"grokPlanLabel\":\"Grok Bot\"}";
+        CursorSandUsageParser.Status status = CursorSandUsageParser.parse(body);
+        check(status != null && Math.abs(status.usagePercent - 42.4d) < 0.001d,
+                "Grok Bot usagePercent is read");
+        check(status.hasAvailableUsage && status.onDemandEnabled,
+                "Grok Bot hasAvailableUsage and onDemandSettings.enabled");
+        UsageLimit limit = status.toLimit();
+        check(CursorSandUsageParser.LIMIT_ID.equals(limit.id) && "Grok Bot".equals(limit.name),
+                "Grok Bot limit id and name");
+        check(limit.primary.usedPercent == 42, "Grok Bot percent rounds to a whole number");
+        check(limit.primary.resetAtEpochSeconds
+                        == java.time.OffsetDateTime.parse("2026-12-21T00:00:00Z").toEpochSecond(),
+                "Grok Bot nextResetTimestampUtc is the reset");
+        check(limit.primary.windowSeconds == 7L * 24L * 3600L,
+                "Grok Bot window uses the reported weekly span");
+
+        UsageLimit omittedZero = CursorSandUsageParser.parseLimit(
+                "{\"hasNonZeroIncludedLimit\":true,\"currentPeriodStart\":\"2026-12-14T00:00:00Z\","
+                        + "\"nextResetTimestampUtc\":\"2026-12-21T00:00:00Z\"}");
+        check(omittedZero != null && omittedZero.primary.usedPercent == 0,
+                "omitted usagePercent with a non-zero included limit is 0%");
+        check(CursorSandUsageParser.parseLimit("{\"usagePercent\":10,\"includedLimitZero\":true}")
+                        == null,
+                "includedLimitZero means no personal Grok Bot meter");
+        check(CursorSandUsageParser.parseLimit(
+                        "{\"usagePercent\":10,\"usesPooledEnterpriseAllowance\":true}") == null,
+                "pooled enterprise allowance is not a personal meter");
+        check(CursorSandUsageParser.parseLimit(
+                        "{\"usagePercent\":10,\"hasNonZeroIncludedLimit\":false}") == null,
+                "hasNonZeroIncludedLimit false hides the meter");
+        check(CursorSandUsageParser.parseLimit("{\"hasAvailableUsage\":true}") == null,
+                "missing usagePercent without a confirmed allowance is ignored");
+        check(CursorSandUsageParser.parseLimit("not-json") == null, "bad Grok Bot JSON is ignored");
+        UsageLimit stringPercent = CursorSandUsageParser.parseLimit(
+                "{\"usagePercent\":\"90\",\"nextResetTimestampUtc\":\"1797811200\"}");
+        check(stringPercent != null && stringPercent.primary.usedPercent == 90
+                        && stringPercent.primary.resetAtEpochSeconds == 1_797_811_200L,
+                "Connect JSON may encode Grok Bot percent and epoch seconds as strings");
+        UsageLimit exhausted = CursorSandUsageParser.parseLimit(
+                "{\"usagePercent\":100,\"hasAvailableUsage\":false}");
+        check(exhausted.limitReached && exhausted.primary.usedPercent == 100,
+                "Grok Bot at 100% or with no available usage is marked reached");
+
+        UsageSnapshot cursor = CursorUsageParser.parse(
+                "{\"planUsage\":{\"totalPercentUsed\":25}}", "Pro", 1L);
+        UsageSnapshot merged = CursorUsageParser.withExtraLimit(cursor, limit);
+        check(merged.additionalLimits.size() == 1
+                        && CursorSandUsageParser.LIMIT_ID.equals(merged.additionalLimits.get(0).id),
+                "Grok Bot merges onto the Cursor snapshot");
+        check(CursorSandUsageParser.findLimit(merged) != null, "cached Grok Bot limit is found");
+        check(UsageSnapshot.fromJson(merged.toJson()).additionalLimits.get(0).primary.usedPercent
+                        == 42,
+                "Grok Bot survives the snapshot cache round-trip");
+        check(CursorUsageParser.onDemandUsedCents(
+                        "{\"spendLimitUsage\":{\"individualUsed\":250}}") == 250d,
+                "on-demand cents are read even without a personal cap");
+        check(CursorUsageParser.onDemandUsedCents("{}") == 0d, "missing spend is zero");
+
+        UsageSnapshot widgetSnap = CursorUsageParser.withExtraLimit(
+                CursorUsageParser.parse(
+                        "{\"billingCycleStart\":\"1791676800000\",\"billingCycleEnd\":\"1792281600000\","
+                                + "\"planUsage\":{\"totalPercentUsed\":40},"
+                                + "\"spendLimitUsage\":{\"individualLimit\":2000,\"individualUsed\":500}}",
+                        "Premium", 1L),
+                limit);
+        List<String> meters = WidgetMeters.availableKeys(widgetSnap);
+        check(meters.contains(WidgetMeters.limitPrimaryKey(
+                        CursorSandUsageParser.findLimit(widgetSnap))),
+                "Cursor widgets can offer the Grok Bot meter");
+        check(meters.contains(WidgetMeters.limitPrimaryKey(
+                        CursorUsageAlerts.onDemandLimit(widgetSnap))),
+                "Cursor widgets can offer on-demand spend");
+        check("Grok Bot".equals(WidgetMeters.configLabel(
+                        WidgetMeters.limitPrimaryKey(CursorSandUsageParser.findLimit(widgetSnap)),
+                        widgetSnap)),
+                "Grok Bot widget label is the meter name");
+        System.out.println("Grok Bot usage: Sand RPC parsing, eligibility, and widget meters verified.");
+    }
+
+    private static void testCursorUsageAlerts() {
+        check(CursorUsageAlerts.normalizeThreshold(80) == 80, "80% is a valid Cursor threshold");
+        check(CursorUsageAlerts.normalizeThreshold(0) == CursorUsageAlerts.DEFAULT_THRESHOLD,
+                "invalid Cursor threshold falls back to 80%");
+        check(CursorUsageAlerts.percentReached(80, 80), "usage at the threshold fires");
+        check(!CursorUsageAlerts.percentReached(79, 80), "usage below the threshold stays quiet");
+        check(CursorUsageAlerts.onDemandSpendDetected(1), "any on-demand spend above $0 counts");
+        check(!CursorUsageAlerts.onDemandSpendDetected(0), "zero on-demand spend does not alert");
+        String cycle = CursorUsageAlerts.cycleKey(1_797_811_200L, 1_797_206_400L);
+        check("reset:1797811200".equals(cycle), "reset timestamp is the cycle key");
+        check(CursorUsageAlerts.shouldAlert(true, true, cycle, ""),
+                "first crossing in a cycle alerts");
+        check(!CursorUsageAlerts.shouldAlert(true, true, cycle, cycle),
+                "the same cycle is not alerted twice");
+        check(CursorUsageAlerts.shouldAlert(true, true, "reset:1798416000", cycle),
+                "a new reset cycle can alert again");
+        check(!CursorUsageAlerts.shouldAlert(false, true, cycle, ""),
+                "disabled alerts never fire");
+        check(!CursorUsageAlerts.shouldAlert(true, false, cycle, ""),
+                "alerts wait until the threshold is crossed");
+        UsageWindow window = new UsageWindow(85, 604800L, 0L, 1_797_811_200L);
+        check(CursorUsageAlerts.cycleKey(window).equals(cycle),
+                "window reset is the alert cycle key");
+        System.out.println("Cursor alerts: thresholds, on-demand spend, and cycle dedup verified.");
     }
 
     private static void check(boolean condition, String name) {

@@ -163,7 +163,7 @@ public final class WidgetConfigActivity extends AppCompatActivity
         this.tapAction = AppPreferences.getWidgetTapAction(this, this.appWidgetId);
         this.widgetProviders = new ArrayList<>(
                 ProviderPreferences.getWidgetProviders(this, this.appWidgetId));
-        UsageSnapshot snapshot = AppPreferences.loadSnapshot(this);
+        UsageSnapshot snapshot = meterSnapshot();
         loadMeterSelection(saved, snapshot);
 
         content.addView(Ui.separator(this, "Providers"));
@@ -323,6 +323,7 @@ public final class WidgetConfigActivity extends AppCompatActivity
                     return;
                 }
                 this.widgetProviders = updated;
+                reloadMetersForProviders();
                 renderPreview();
             });
         }
@@ -465,8 +466,45 @@ public final class WidgetConfigActivity extends AppCompatActivity
                 .withVisibleMeters(WidgetMeters.serialize(orderedSelectedMeters()));
     }
 
+    private UsageSnapshot meterSnapshot() {
+        if (this.widgetProviders.size() == 1
+                && this.widgetProviders.get(0) != UsageProvider.CODEX) {
+            return ProviderPreferences.loadSnapshot(this, this.widgetProviders.get(0));
+        }
+        return AppPreferences.loadSnapshot(this);
+    }
+
+    private List<String> availableMeterKeys(UsageSnapshot snapshot) {
+        List<String> available = new ArrayList<>(WidgetMeters.availableKeys(snapshot));
+        boolean cursorOnly = this.widgetProviders.size() == 1
+                && this.widgetProviders.get(0) == UsageProvider.CURSOR;
+        if (!cursorOnly) {
+            available.removeIf(WidgetMeters::isLimitKey);
+        }
+        if (this.widgetProviders.size() == 1
+                && this.widgetProviders.get(0) != UsageProvider.CODEX) {
+            available.remove(WidgetMeters.RESET_CREDITS);
+            if (snapshot == null || snapshot.fiveHour == null) {
+                available.remove(WidgetMeters.FIVE_HOUR);
+            }
+        }
+        return available;
+    }
+
+    private void reloadMetersForProviders() {
+        UsageSnapshot snapshot = meterSnapshot();
+        loadMeterSelection(currentOptions(), snapshot);
+        this.meterAdapter = new MeterAdapter(snapshot);
+        if (this.metersList != null) {
+            this.metersList.setAdapter(this.meterAdapter);
+            ItemTouchHelper touchHelper = new ItemTouchHelper(new MeterReorderCallback());
+            touchHelper.attachToRecyclerView(this.metersList);
+            this.meterAdapter.touchHelper = touchHelper;
+        }
+    }
+
     private void loadMeterSelection(WidgetOptions saved, UsageSnapshot snapshot) {
-        List<String> available = WidgetMeters.availableKeys(snapshot);
+        List<String> available = availableMeterKeys(snapshot);
         List<String> selected = WidgetMeters.resolveVisibleForWidget(
                 saved.effectiveVisibleMeters(), available, saved.metricMode);
         this.meterOrder.clear();

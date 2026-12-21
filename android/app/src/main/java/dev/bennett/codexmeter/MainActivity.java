@@ -1588,7 +1588,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         title.setTypeface(Ui.mediumTypeface(this));
         card.addView(title);
         String limits = target == UsageProvider.CURSOR
-                ? " usage and when it refreshes, plus any extra spend on top of your plan."
+                ? " usage and when it refreshes, plus Grok Bot weekly usage and any extra spend on top of your plan."
                 : target == UsageProvider.CLAUDE_CODE
                         ? " 5-hour and weekly limits, plus any model-only allocation your plan "
                                 + "has."

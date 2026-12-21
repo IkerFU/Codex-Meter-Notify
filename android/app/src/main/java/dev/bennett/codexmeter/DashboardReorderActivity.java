@@ -185,8 +185,11 @@ public final class DashboardReorderActivity extends AppCompatActivity {
                 items.add(new SectionItem(key, "Reset credits",
                         "Hidden automatically when no resets are available"));
             } else {
+                String subtitle = cursor && key.contains("cursor_grok_bot")
+                        ? "Grok Bot weekly allowance on this Cursor account"
+                        : "Reported by " + provider.vendorName + " for your plan";
                 items.add(new SectionItem(key, limitName(limits, key, "Additional limit"),
-                        "Reported by " + provider.vendorName + " for your plan"));
+                        subtitle));
             }
         }
     }

@@ -85,6 +85,38 @@ public final class CursorUsageParser {
                 fetchedAtMillis);
     }
 
+    /**
+     * On-demand / additional spend in cents, even when the account has no personal cap. Used by
+     * threshold alerts; {@link #onDemand} still hides uncapped spend from the dashboard.
+     */
+    public static double onDemandUsedCents(String body) {
+        try {
+            JSONObject spend = new JSONObject(body == null ? "" : body)
+                    .optJSONObject("spendLimitUsage");
+            if (spend == null) return 0;
+            double used = number(spend, "individualUsed");
+            if (Double.isNaN(used)) used = number(spend, "pooledUsed");
+            if (Double.isNaN(used)) used = number(spend, "totalSpend");
+            return Double.isNaN(used) ? 0 : Math.max(0, used);
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    /** The same snapshot with Grok Bot (or another extra limit) appended when present. */
+    public static UsageSnapshot withExtraLimit(UsageSnapshot snapshot, UsageLimit extra) {
+        if (snapshot == null || extra == null) return snapshot;
+        java.util.ArrayList<UsageLimit> limits = new java.util.ArrayList<>();
+        for (UsageLimit limit : snapshot.additionalLimits) {
+            if (limit != null && !extra.id.equals(limit.id)) limits.add(limit);
+        }
+        limits.add(extra);
+        return new UsageSnapshot(snapshot.planType, snapshot.allowed, snapshot.limitReached,
+                snapshot.fiveHour, snapshot.weekly, snapshot.monthly, limits,
+                snapshot.usageCredits, snapshot.spendControl, snapshot.resetCreditsAvailable,
+                snapshot.fetchedAtMillis);
+    }
+
     private static void addPool(List<UsageLimit> limits, JSONObject planUsage, String key,
             String id, String name, long cycleSeconds, long resetSeconds) {
         double percent = number(planUsage, key);
