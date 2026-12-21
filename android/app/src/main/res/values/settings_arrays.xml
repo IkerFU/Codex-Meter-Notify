@@ -63,6 +63,12 @@
     <string-array name="settings_threshold_values">
         <item>100</item><item>10</item><item>25</item><item>50</item><item>75</item>
     </string-array>
+    <string-array name="cursor_alert_threshold_entries">
+        <item>80%</item><item>90%</item><item>Custom</item>
+    </string-array>
+    <string-array name="cursor_alert_threshold_values">
+        <item>80</item><item>90</item><item>custom</item>
+    </string-array>
     <string-array name="usage_pace_sensitivity_entries">
         <item>Off</item>
         <item>Sensitive</item>

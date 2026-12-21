@@ -458,7 +458,8 @@ public final class SettingsActivity extends AppCompatActivity {
                     ResetAlertPreferences.enabled(context)
                             ? metricLabel(ResetAlertPreferences.getMetric(context))
                             + " at " + ResetAlertPreferences.getThreshold(context) + "%"
-                            : "Off");
+                            : CursorAlertPreferences.anyEnabled(context)
+                                    ? "Cursor usage alerts on" : "Off");
             findPreference("settings_now_bar").setSummary(nowBarRootSummary(context));
 
             int lockWidgets = SamsungLockWidgetSupport.placedWidgets(requireContext()).size();
@@ -1300,6 +1301,8 @@ public final class SettingsActivity extends AppCompatActivity {
                         .putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().getPackageName()));
                 return true;
             });
+            bindCursorAlerts();
+
             testNotificationPreference = findPreference("notification_test");
             testNotificationPreference.setOnPreferenceClickListener(preference -> {
                 boolean sent = ResetNotificationManager.sendTestNotification(requireContext());
@@ -1311,6 +1314,112 @@ public final class SettingsActivity extends AppCompatActivity {
             });
             updatePermissionSummary();
             updateNotificationEnabledState();
+        }
+
+        private void bindCursorAlerts() {
+            SwitchPreferenceCompat included = findPreference("cursor_included_alert_ui");
+            SwitchPreferenceCompat grok = findPreference("cursor_grok_alert_ui");
+            SwitchPreferenceCompat onDemand = findPreference("cursor_on_demand_alert_ui");
+            ListPreference includedThreshold = findPreference("cursor_included_threshold_ui");
+            ListPreference grokThreshold = findPreference("cursor_grok_threshold_ui");
+            if (included == null || grok == null || onDemand == null
+                    || includedThreshold == null || grokThreshold == null) {
+                return;
+            }
+            included.setPersistent(false);
+            grok.setPersistent(false);
+            onDemand.setPersistent(false);
+            included.setChecked(CursorAlertPreferences.includedEnabled(requireContext()));
+            grok.setChecked(CursorAlertPreferences.grokEnabled(requireContext()));
+            onDemand.setChecked(CursorAlertPreferences.onDemandEnabled(requireContext()));
+            included.setOnPreferenceChangeListener((preference, value) -> {
+                boolean enabled = (Boolean) value;
+                CursorAlertPreferences.setIncludedEnabled(requireContext(), enabled);
+                if (enabled) requestCursorAlertPermission();
+                includedThreshold.setEnabled(enabled);
+                return true;
+            });
+            grok.setOnPreferenceChangeListener((preference, value) -> {
+                boolean enabled = (Boolean) value;
+                CursorAlertPreferences.setGrokEnabled(requireContext(), enabled);
+                if (enabled) requestCursorAlertPermission();
+                grokThreshold.setEnabled(enabled);
+                return true;
+            });
+            onDemand.setOnPreferenceChangeListener((preference, value) -> {
+                boolean enabled = (Boolean) value;
+                CursorAlertPreferences.setOnDemandEnabled(requireContext(), enabled);
+                if (enabled) requestCursorAlertPermission();
+                return true;
+            });
+            bindCursorThreshold(includedThreshold, true);
+            bindCursorThreshold(grokThreshold, false);
+            includedThreshold.setEnabled(included.isChecked());
+            grokThreshold.setEnabled(grok.isChecked());
+        }
+
+        private void bindCursorThreshold(ListPreference preference, boolean included) {
+            preference.setPersistent(false);
+            int current = included
+                    ? CursorAlertPreferences.includedThreshold(requireContext())
+                    : CursorAlertPreferences.grokThreshold(requireContext());
+            preference.setValue(current == 80 || current == 90 ? String.valueOf(current) : "custom");
+            preference.setSummary(current + "% used");
+            preference.setOnPreferenceChangeListener((pref, value) -> {
+                String choice = String.valueOf(value);
+                if ("custom".equals(choice)) {
+                    showCursorThresholdDialog(included, preference);
+                    return false;
+                }
+                int threshold = Integer.parseInt(choice);
+                saveCursorThreshold(included, threshold, preference);
+                return true;
+            });
+        }
+
+        private void saveCursorThreshold(boolean included, int threshold, ListPreference preference) {
+            if (included) {
+                CursorAlertPreferences.setIncludedThreshold(requireContext(), threshold);
+            } else {
+                CursorAlertPreferences.setGrokThreshold(requireContext(), threshold);
+            }
+            int saved = included
+                    ? CursorAlertPreferences.includedThreshold(requireContext())
+                    : CursorAlertPreferences.grokThreshold(requireContext());
+            preference.setValue(saved == 80 || saved == 90 ? String.valueOf(saved) : "custom");
+            preference.setSummary(saved + "% used");
+        }
+
+        private void showCursorThresholdDialog(boolean included, ListPreference preference) {
+            EditText input = new EditText(requireContext());
+            input.setInputType(InputType.TYPE_CLASS_NUMBER);
+            int current = included
+                    ? CursorAlertPreferences.includedThreshold(requireContext())
+                    : CursorAlertPreferences.grokThreshold(requireContext());
+            input.setText(String.valueOf(current));
+            input.setSelection(input.getText().length());
+            new AppDialog(requireContext())
+                    .setTitle(included ? "Included usage threshold" : "Grok Bot weekly threshold")
+                    .setMessage("Notify when used usage reaches this percent (1–100).")
+                    .setView(input)
+                    .setPositiveButton("Save", (dialog, which) -> {
+                        int parsed = current;
+                        try {
+                            parsed = Integer.parseInt(input.getText().toString().trim());
+                        } catch (NumberFormatException ignored) {
+                        }
+                        saveCursorThreshold(included, parsed, preference);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }
+
+        private void requestCursorAlertPermission() {
+            if (Build.VERSION.SDK_INT >= 33
+                    && requireContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
+            }
         }
 
         private void updateNotificationEnabledState() {

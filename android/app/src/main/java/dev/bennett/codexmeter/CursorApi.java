@@ -23,6 +23,12 @@ public final class CursorApi {
     public static final String TOKEN_URL = "https://api2.cursor.sh/oauth/token";
     public static final String USAGE_URL =
             "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
+    /**
+     * Grok Bot weekly allowance. Cursor's protocol names the product Sand; the same Bearer JWT
+     * and Connect JSON headers as {@link #USAGE_URL} apply, with body {@code {}}.
+     */
+    public static final String SAND_USAGE_URL =
+            "https://api2.cursor.sh/aiserver.v1.DashboardService/GetSandUsageStatus";
     public static final String PROFILE_URL = "https://api2.cursor.sh/auth/full_stripe_profile";
     /** Connect RPC that returns the signed-in account's email; the profile above has none. */
     public static final String EMAIL_URL =

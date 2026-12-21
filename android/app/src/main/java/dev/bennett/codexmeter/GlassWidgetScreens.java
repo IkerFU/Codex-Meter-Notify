@@ -290,7 +290,7 @@ final class GlassWidgetScreens {
             WidgetOptions saved = AppPreferences.loadWidgetOptions(c, appWidgetId);
             tapAction = AppPreferences.getWidgetTapAction(c, appWidgetId);
             providers = new ArrayList<>(ProviderPreferences.getWidgetProviders(c, appWidgetId));
-            snapshot = AppPreferences.loadSnapshot(c);
+            snapshot = meterSnapshot(c);
             background = saved.opacity > 0;
             opacityIndex = WidgetOptions.opacityIndex(saved.opacity);
             style = indexOf(WidgetOptionCatalog.STYLE_VALUES, saved.layoutPreference());
@@ -298,7 +298,7 @@ final class GlassWidgetScreens {
             accent = indexOf(WidgetOptionCatalog.ACCENT_VALUES, saved.accent);
             display = indexOf(WidgetOptionCatalog.DISPLAY_VALUES, saved.displayMode);
             percentSymbol = saved.showPercentSymbol;
-            List<String> available = WidgetMeters.availableKeys(snapshot);
+            List<String> available = availableMeterKeys(snapshot);
             List<String> chosen = WidgetMeters.resolveVisibleForWidget(saved.effectiveVisibleMeters(), available,
                     saved.metricMode);
             meterOrder.clear();
@@ -364,6 +364,7 @@ final class GlassWidgetScreens {
                             ProviderPreferences.getOrder(c), WidgetProviders.MAX_HOME);
                     if (updated.contains(provider) == on) {
                         providers = updated;
+                        reloadMeters();
                     }
                     redraw();
                 }));
@@ -460,6 +461,54 @@ final class GlassWidgetScreens {
             preview = null;
             changed();
         };
+
+        private UsageSnapshot meterSnapshot(Context c) {
+            if (providers.size() == 1 && providers.get(0) != UsageProvider.CODEX) {
+                return ProviderPreferences.loadSnapshot(c, providers.get(0));
+            }
+            return AppPreferences.loadSnapshot(c);
+        }
+
+        private List<String> availableMeterKeys(UsageSnapshot snapshot) {
+            List<String> available = new ArrayList<>(WidgetMeters.availableKeys(snapshot));
+            boolean cursorOnly = providers.size() == 1
+                    && providers.get(0) == UsageProvider.CURSOR;
+            if (!cursorOnly) {
+                available.removeIf(WidgetMeters::isLimitKey);
+            }
+            if (providers.size() == 1 && providers.get(0) != UsageProvider.CODEX) {
+                available.remove(WidgetMeters.RESET_CREDITS);
+                if (snapshot == null || snapshot.fiveHour == null) {
+                    available.remove(WidgetMeters.FIVE_HOUR);
+                }
+            }
+            return available;
+        }
+
+        private void reloadMeters() {
+            Context c = activity();
+            snapshot = meterSnapshot(c);
+            WidgetOptions saved = options();
+            List<String> available = availableMeterKeys(snapshot);
+            List<String> chosen = WidgetMeters.resolveVisibleForWidget(
+                    saved.effectiveVisibleMeters(), available, saved.metricMode);
+            meterOrder.clear();
+            selected.clear();
+            for (String key : chosen) {
+                if (available.contains(key) && !meterOrder.contains(key)) {
+                    meterOrder.add(key);
+                    selected.add(key);
+                }
+            }
+            for (String key : available) {
+                if (!meterOrder.contains(key)) {
+                    meterOrder.add(key);
+                }
+            }
+            if (selected.isEmpty() && !meterOrder.isEmpty()) {
+                selected.add(meterOrder.get(0));
+            }
+        }
 
         private WidgetOptions options() {
             int opacity = background ? WidgetOptionCatalog.OPACITY_VALUES[Math.max(0, Math.min(

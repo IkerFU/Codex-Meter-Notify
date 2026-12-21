@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Cursor tab on Android now shows Grok Bot weekly usage next to included Cursor usage, using the same Cursor sign-in. Home-screen widgets can add the Grok Bot meter and on-demand spend. Settings → Notifications can alert when included Cursor usage or Grok Bot weekly usage reaches a chosen percent, or when on-demand spend appears, once per reset cycle.
+
 ## 3.0.0 — 2026-11-06
 
 Codex Meter 3.0 is the biggest update yet. It now tracks **24 AI coding providers**, runs on **Android, Wear OS, iPhone, iPad, Apple Watch, Mac, Windows and Linux**, has new **One UI 9** and **Liquid Glass** designs, and shows your usage **inside the AI apps you're using**.
