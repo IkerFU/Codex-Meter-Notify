@@ -793,14 +793,24 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         column.addView(card);
     }
 
+    private LinearLayout buildLimitCard(UsageLimit limit, String label, UsageSnapshot snapshot,
+            UsageWindow window, boolean invertedWave) {
+        return buildMetricCard(label, limit, snapshot, window, invertedWave);
+    }
+
     private LinearLayout buildMetricCard(String label, UsageSnapshot snapshot, UsageWindow window,
             boolean invertedWave) {
+        return buildMetricCard(label, null, snapshot, window, invertedWave);
+    }
+
+    private LinearLayout buildMetricCard(String label, UsageLimit limit, UsageSnapshot snapshot,
+            UsageWindow window, boolean invertedWave) {
         LinearLayout card = Ui.card(this, this.dark);
         card.setPadding(0, 0, 0, 0);
         card.setMinimumHeight(Ui.dp(this, 103.0f));
         long now = System.currentTimeMillis();
-        String reset = UsageFormat.reset(this, window, WidgetOptions.RESET_RELATIVE,
-                snapshot.fetchedAtMillis, now);
+        String reset = CursorSpendText.singleReset(UsageFormat.reset(this, window,
+                WidgetOptions.RESET_RELATIVE, snapshot.fetchedAtMillis, now));
         long resetAt = window.effectiveResetAtMillis(snapshot.fetchedAtMillis);
         if (window.showsResetCountdown() && resetAt > 0L && resetAt <= now) {
             // The saved numbers are from before this window reset. Show it refilled until the
@@ -811,12 +821,14 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         UsagePace.Assessment pace = UsagePacePreferences.assess(this, this.provider, snapshot,
                 window, now);
         UsageWaveView wave = new UsageWaveView(this);
-        wave.setUsage(label, reset, UsageFormat.estimatedRemaining(pace),
+        String spend = CursorSpendText.amountLine(label,
+                limit == null ? "" : limit.meteredFeature, EurRateStore.cached(this));
+        wave.setUsage(label, spend, reset, UsageFormat.estimatedRemaining(pace),
                 UsageDisplay.usedPercent(window),
                 window.windowSeconds >= 86_400L
                         ? R.drawable.ic_oui_calendar_week : R.drawable.ic_oui_time,
                 invertedWave, pace.accelerated);
-        card.addView(wave, new LinearLayout.LayoutParams(-1, Ui.dp(this, 103.0f)));
+        card.addView(wave, new LinearLayout.LayoutParams(-1, Ui.dp(this, 118.0f)));
         return card;
     }
 
@@ -1527,14 +1539,14 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
                     // Cursor's pools all share the billing cycle, so the name says enough.
                     boolean cadence = target != UsageProvider.CURSOR;
                     if (limit.primary != null) {
-                        addDashboardCard(column, buildMetricCard(cadence
+                        addDashboardCard(column, buildLimitCard(limit, cadence
                                         ? limitTitle(limit) + " · " + cadenceLabel(limit.primary)
                                         : limit.displayName(),
                                 snapshot, limit.primary, inverted));
                         inverted = !inverted;
                     }
                     if (limit.secondary != null) {
-                        addDashboardCard(column, buildMetricCard(cadence
+                        addDashboardCard(column, buildLimitCard(limit, cadence
                                         ? limitTitle(limit) + " · " + cadenceLabel(limit.secondary)
                                         : limit.displayName(),
                                 snapshot, limit.secondary, inverted));

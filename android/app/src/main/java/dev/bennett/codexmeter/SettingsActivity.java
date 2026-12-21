@@ -300,6 +300,8 @@ public final class SettingsActivity extends AppCompatActivity {
         private void bindRoot() {
             Preference providers = findPreference("settings_providers");
             if (providers != null) providers.setVisible(false);
+            Preference resetCredits = findPreference("settings_reset_credits");
+            if (resetCredits != null) resetCredits.setVisible(false);
             bindPageLink("settings_accounts", PAGE_ACCOUNTS);
             bindPageLink("settings_appearance", PAGE_APPEARANCE);
             bindPageLink("settings_refresh_usage", PAGE_REFRESH_USAGE);
@@ -453,7 +455,8 @@ public final class SettingsActivity extends AppCompatActivity {
                     + " · " + designLabel(context));
 
             findPreference("settings_refresh_usage").setSummary(refreshSummary(context));
-            findPreference("settings_reset_credits").setSummary(resetCreditsSummary(context));
+            Preference resetCreditsRow = findPreference("settings_reset_credits");
+            if (resetCreditsRow != null) resetCreditsRow.setVisible(false);
 
             findPreference("settings_notifications").setSummary(
                     CursorNotificationStatus.rootSummary(

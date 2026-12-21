@@ -613,21 +613,17 @@ public final class WidgetRenderer {
         remoteViews.setTextViewText(R.id.widget_title, "GROK BUILD");
         remoteViews.setTextColor(R.id.widget_title, text);
         remoteViews.setViewVisibility(R.id.widget_title, View.VISIBLE);
+        long now = System.currentTimeMillis();
+        long fetched = snapshot == null ? 0L : snapshot.fetchedAtMillis;
         bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_BOT,
-                R.id.cursor_grok_bot_value, R.id.cursor_grok_bot_progress, text, track, 0xFF5B8CFF);
+                R.id.cursor_grok_bot_value, R.id.cursor_grok_bot_progress,
+                R.id.cursor_grok_bot_reset, fetched, now, text, muted, track, 0xFF5B8CFF);
         bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_MODELS,
-                R.id.cursor_grok_models_value, R.id.cursor_grok_models_progress, text, track,
-                0xFF34C759);
+                R.id.cursor_grok_models_value, R.id.cursor_grok_models_progress,
+                R.id.cursor_grok_models_reset, fetched, now, text, muted, track, 0xFF34C759);
         bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.OTHER_MODELS,
-                R.id.cursor_other_models_value, R.id.cursor_other_models_progress, text, track,
-                0xFFFF9F0A);
-        UsageLimit grokBot = CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_BOT);
-        String reset = grokBot == null || grokBot.primary == null || snapshot == null ? ""
-                : UsageFormat.reset(context, grokBot.primary, WidgetOptions.RESET_RELATIVE,
-                        snapshot.fetchedAtMillis, System.currentTimeMillis());
-        remoteViews.setTextViewText(R.id.cursor_reset,
-                reset.isEmpty() ? "Used %" : "Resets " + reset);
-        remoteViews.setTextColor(R.id.cursor_reset, muted);
+                R.id.cursor_other_models_value, R.id.cursor_other_models_progress,
+                R.id.cursor_other_models_reset, fetched, now, text, muted, track, 0xFFFF9F0A);
         double spend = CursorAlertPreferences.onDemandUsedCents(context);
         if (spend > 0) {
             remoteViews.setViewVisibility(R.id.cursor_on_demand, View.VISIBLE);
@@ -643,7 +639,8 @@ public final class WidgetRenderer {
     }
 
     private static void bindCursorMeter(RemoteViews remoteViews, UsageSnapshot snapshot, String id,
-            int valueId, int progressId, int text, int track, int calm) {
+            int valueId, int progressId, int resetId, long fetchedAt, long now, int text,
+            int muted, int track, int calm) {
         int used = CursorWidgetMeters.usedPercent(snapshot, id);
         remoteViews.setTextViewText(valueId, used < 0 ? "—%" : used + "%");
         remoteViews.setTextColor(valueId, text);
@@ -651,6 +648,11 @@ public final class WidgetRenderer {
         int accent = tone >= 2 ? 0xFFE53935 : tone == 1 ? 0xFFFF9F0A : calm;
         applyProgressColors(remoteViews, progressId, accent, track);
         remoteViews.setProgressBar(progressId, 100, Math.max(0, used), false);
+        UsageLimit limit = CursorWidgetMeters.find(snapshot, id);
+        String reset = limit == null ? ""
+                : CursorSpendText.resetCountdown(limit.primary, fetchedAt, now);
+        remoteViews.setTextViewText(resetId, reset);
+        remoteViews.setTextColor(resetId, muted);
     }
 
     private static void renderBatteryList(Context context, RemoteViews remoteViews,

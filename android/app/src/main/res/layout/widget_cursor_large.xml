@@ -27,14 +27,6 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/cursor_reset"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sec"
-            android:text="Resets —"
-            android:textColor="#CCFFFFFF"
-            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -80,6 +72,16 @@
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/codex_samsung_list_progress" />
+
+        <TextView
+            android:id="@+id/cursor_grok_bot_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="sec"
+            android:text=""
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -125,6 +127,16 @@
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/codex_samsung_list_progress" />
+
+        <TextView
+            android:id="@+id/cursor_grok_models_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="sec"
+            android:text=""
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -170,6 +182,16 @@
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/codex_samsung_list_progress" />
+
+        <TextView
+            android:id="@+id/cursor_other_models_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="sec"
+            android:text=""
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <TextView
