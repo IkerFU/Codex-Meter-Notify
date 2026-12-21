@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- This Android fork now opens straight into Cursor / Grok Build. Other providers are hidden from onboarding, tabs, settings, and widgets.
+- Dashboard cards and widgets show percent used (0% unused through 100% exhausted), with amber and red as usage climbs.
+- The large home-screen widget shows Grok Bot, Grok Models, and Other Models with used-% bars, reset countdown, and on-demand spend when present.
+- Cursor usage alerts request notification permission, evaluate as soon as they are enabled, and include a Send test notification button. Background refresh no longer depends on a Codex sign-in.
 - Cursor tab on Android now shows Grok Bot weekly usage next to included Cursor usage, using the same Cursor sign-in. Home-screen widgets can add the Grok Bot meter and on-demand spend. Settings → Notifications can alert when included Cursor usage or Grok Bot weekly usage reaches a chosen percent, or when on-demand spend appears, once per reset cycle.
 
 ## 3.0.0 — 2026-11-06

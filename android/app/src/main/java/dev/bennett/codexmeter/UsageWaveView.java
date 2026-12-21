@@ -51,12 +51,12 @@ public final class UsageWaveView extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
-    public void setUsage(String label, String reset, String paceEstimate, int remainingPercent,
+    public void setUsage(String label, String reset, String paceEstimate, int usedPercent,
             int iconRes, boolean invertedWave, boolean acceleratedWarning) {
         title = label;
-        percent = Math.max(0, Math.min(100, remainingPercent));
+        percent = Math.max(0, Math.min(100, usedPercent));
         pace = paceEstimate == null ? "" : paceEstimate;
-        warning = acceleratedWarning;
+        warning = acceleratedWarning || UsageDisplay.tone(percent) > 0;
         if (animator != null) {
             animator.setDuration(warning ? WARNING_WAVE_DURATION_MS : NORMAL_WAVE_DURATION_MS);
         }
@@ -69,7 +69,7 @@ public final class UsageWaveView extends View {
             resetBottom = "";
         }
         icon = AppCompatResources.getDrawable(getContext(), iconRes);
-        String description = label + ", " + percent + " percent. " + reset;
+        String description = label + ", " + percent + " percent used. " + reset;
         if (!pace.isEmpty()) description += ". " + pace.replace("Est.", "Estimated");
         if (warning) description += ". Accelerated usage warning";
         setContentDescription(description);
@@ -140,7 +140,9 @@ public final class UsageWaveView extends View {
         }
         fillPath.lineTo(0, getHeight());
         fillPath.close();
-        fillPaint.setColor(warning ? Ui.warning(dark)
+        int tone = UsageDisplay.tone(percent);
+        fillPaint.setColor(tone >= 2 ? 0xFFE53935
+                : tone == 1 ? Ui.warning(dark)
                 : Ui.desaturatedAccent(getContext(), dark));
         canvas.drawPath(fillPath, fillPaint);
 
@@ -177,6 +179,9 @@ public final class UsageWaveView extends View {
         }
         percentPaint.setColor(foreground);
         percentPaint.setTextSize(22f * density);
-        canvas.drawText(percent + "%", rightCenter, 85f * density, percentPaint);
+        canvas.drawText(percent + "%", rightCenter, 78f * density, percentPaint);
+        percentPaint.setTextSize(11f * density);
+        canvas.drawText("used", rightCenter, 94f * density, percentPaint);
+        percentPaint.setTextSize(22f * density);
     }
 }

@@ -180,7 +180,10 @@ public final class WidgetRenderer {
         UsageProvider provider = providers == null || providers.isEmpty()
                 ? UsageProvider.DEFAULT : providers.get(0);
         boolean multi = providers != null && providers.size() > 1;
-        RemoteViews remoteViews = new RemoteViews(context.getPackageName(), layoutForStyle(str, i2));
+        boolean cursorLarge = !multi && provider == UsageProvider.CURSOR
+                && STYLE_BATTERY_LIST.equals(str);
+        RemoteViews remoteViews = new RemoteViews(context.getPackageName(),
+                cursorLarge ? R.layout.widget_cursor_large : layoutForStyle(str, i2));
         boolean zChooseDark = chooseDark(context, widgetOptions);
         WidgetState widgetStateFrom = WidgetState.from(context, widgetOptions, provider);
         List<MeterSlot> slots = multi
@@ -199,6 +202,8 @@ public final class WidgetRenderer {
             renderGraphic(context, remoteViews, widgetOptions, zChooseDark, widgetStateFrom, true, i2, slots);
         } else if (STYLE_FOUR_DIALS.equals(str)) {
             renderFourDials(context, remoteViews, widgetOptions, zChooseDark, slots);
+        } else if (cursorLarge) {
+            renderCursorLarge(context, remoteViews, widgetOptions, zChooseDark);
         } else if (STYLE_BATTERY_LIST.equals(str)) {
             renderBatteryList(context, remoteViews, widgetOptions, zChooseDark, slots);
         } else if (WidgetOptions.STYLE_DIALS.equals(str)) {
@@ -507,7 +512,7 @@ public final class WidgetRenderer {
         int iFaintColor = faintColor(z);
         int iAccentColor = WidgetGraphics.accentColor(context, widgetOptions.accent, z);
         int iTrackColor = WidgetGraphics.trackColor(z);
-        String str = WidgetOptions.DISPLAY_USED.equals(widgetOptions.displayMode) ? WidgetOptions.DISPLAY_USED : "left";
+        String str = WidgetOptions.DISPLAY_USED;
         if (i == GRAPHIC_MAX) {
             f = 1.36f;
         } else {
@@ -596,6 +601,56 @@ public final class WidgetRenderer {
                     WidgetGraphics.compactDial(context, slot.progress, slot.iconRes,
                             accent, track, text, slot.valueText, 1.0f));
         }
+    }
+
+    private static void renderCursorLarge(Context context, RemoteViews remoteViews,
+            WidgetOptions options, boolean dark) {
+        int text = WidgetGraphics.mainTextColor(dark);
+        int muted = mutedColor(dark);
+        int track = WidgetGraphics.trackColor(dark);
+        UsageSnapshot snapshot = SecureTokenStore.isSignedIn(context, UsageProvider.CURSOR)
+                ? ProviderPreferences.loadSnapshot(context, UsageProvider.CURSOR) : null;
+        remoteViews.setTextViewText(R.id.widget_title, "GROK BUILD");
+        remoteViews.setTextColor(R.id.widget_title, text);
+        remoteViews.setViewVisibility(R.id.widget_title, View.VISIBLE);
+        bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_BOT,
+                R.id.cursor_grok_bot_value, R.id.cursor_grok_bot_progress, text, track, 0xFF5B8CFF);
+        bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_MODELS,
+                R.id.cursor_grok_models_value, R.id.cursor_grok_models_progress, text, track,
+                0xFF34C759);
+        bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.OTHER_MODELS,
+                R.id.cursor_other_models_value, R.id.cursor_other_models_progress, text, track,
+                0xFFFF9F0A);
+        UsageLimit grokBot = CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_BOT);
+        String reset = grokBot == null || grokBot.primary == null || snapshot == null ? ""
+                : UsageFormat.reset(context, grokBot.primary, WidgetOptions.RESET_RELATIVE,
+                        snapshot.fetchedAtMillis, System.currentTimeMillis());
+        remoteViews.setTextViewText(R.id.cursor_reset,
+                reset.isEmpty() ? "Used %" : "Resets " + reset);
+        remoteViews.setTextColor(R.id.cursor_reset, muted);
+        double spend = CursorAlertPreferences.onDemandUsedCents(context);
+        if (spend > 0) {
+            remoteViews.setViewVisibility(R.id.cursor_on_demand, View.VISIBLE);
+            remoteViews.setTextViewText(R.id.cursor_on_demand,
+                    "On-demand " + CursorUsageParser.dollars(spend));
+            remoteViews.setTextColor(R.id.cursor_on_demand, muted);
+        } else {
+            remoteViews.setViewVisibility(R.id.cursor_on_demand, View.GONE);
+        }
+        remoteViews.setTextColor(R.id.cursor_grok_bot_label, text);
+        remoteViews.setTextColor(R.id.cursor_grok_models_label, text);
+        remoteViews.setTextColor(R.id.cursor_other_models_label, text);
+    }
+
+    private static void bindCursorMeter(RemoteViews remoteViews, UsageSnapshot snapshot, String id,
+            int valueId, int progressId, int text, int track, int calm) {
+        int used = CursorWidgetMeters.usedPercent(snapshot, id);
+        remoteViews.setTextViewText(valueId, used < 0 ? "—%" : used + "%");
+        remoteViews.setTextColor(valueId, text);
+        int tone = used < 0 ? 0 : UsageDisplay.tone(used);
+        int accent = tone >= 2 ? 0xFFE53935 : tone == 1 ? 0xFFFF9F0A : calm;
+        applyProgressColors(remoteViews, progressId, accent, track);
+        remoteViews.setProgressBar(progressId, 100, Math.max(0, used), false);
     }
 
     private static void renderBatteryList(Context context, RemoteViews remoteViews,
@@ -779,7 +834,7 @@ public final class WidgetRenderer {
 
     private static MeterSlot buildSlot(String key, UsageSnapshot snapshot, WidgetState state,
             WidgetOptions options, int resetCount) {
-        boolean used = WidgetOptions.DISPLAY_USED.equals(options.displayMode);
+        boolean used = true;
         if (WidgetMeters.FIVE_HOUR.equals(key)) {
             return usageSlot(key, "5h", R.drawable.ic_oui_time, state.primaryValue,
                     dialValue(state.primaryValue, options.showPercentSymbol),
@@ -1098,7 +1153,7 @@ public final class WidgetRenderer {
                 }
                 return new WidgetState("", -1, -1, "Loading…", "—", "…", "—", lastError, "", lastError, "", lastError, "Waiting for the first update", "—", 0);
             }
-            boolean zEquals = WidgetOptions.DISPLAY_USED.equals(widgetOptions.displayMode);
+            boolean zEquals = true;
             // The secondary slot follows the account's long-cadence window: weekly on paid
             // plans, monthly on the free tier.
             UsageWindow longWindow = usageSnapshotLoadSnapshot.longWindow();

@@ -195,7 +195,8 @@ public final class OnboardingActivity extends AppCompatActivity {
         if (this.step == OnboardingFlow.STEP_WELCOME) {
             buildWelcome();
         } else if (this.step == OnboardingFlow.STEP_PROVIDERS) {
-            buildProviders();
+            chooseCursorAndContinue();
+            return;
         } else if (target != null) {
             buildSignIn(target);
         } else {
@@ -227,9 +228,8 @@ public final class OnboardingActivity extends AppCompatActivity {
 
     private void buildWelcome() {
         addIntro("Meet Codex Meter",
-                "Your Codex, Claude Code, Cursor, Copilot and other AI coding limits, reset "
-                        + "timing, and credits in one quick One UI view. Next, pick the ones you "
-                        + "use.",
+                "Cursor and Grok Build usage, including Grok Bot weekly limits, in one quick "
+                        + "One UI view. Next, sign in with Cursor.",
                 R.drawable.ic_oui_battery);
 
         Ui.addSpacer(this.content, 20);
@@ -246,7 +246,7 @@ public final class OnboardingActivity extends AppCompatActivity {
         bodyParams.setMargins(0, Ui.dp(this, 10), 0, 0);
         card.addView(body, bodyParams);
         this.content.addView(card);
-        addPrimaryAction("Continue", () -> showStep(OnboardingFlow.STEP_PROVIDERS));
+        addPrimaryAction("Continue", this::chooseCursorAndContinue);
     }
 
     private void buildProviders() {
@@ -269,6 +269,12 @@ public final class OnboardingActivity extends AppCompatActivity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Ui.dp(this, 60));
         params.setMargins(0, Ui.dp(this, 22), 0, Ui.dp(this, 8));
         this.content.addView(next, params);
+    }
+
+    private void chooseCursorAndContinue() {
+        this.picked.clear();
+        this.picked.add(UsageProvider.CURSOR);
+        saveProvidersAndContinue();
     }
 
     private void saveProvidersAndContinue() {

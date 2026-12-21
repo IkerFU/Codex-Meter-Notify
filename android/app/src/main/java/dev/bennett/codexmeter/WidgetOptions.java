@@ -113,7 +113,7 @@ public final class WidgetOptions {
         }
         this.opacity = i;
         this.resetMode = oneOf(str7, RESET_ABSOLUTE, RESET_RELATIVE, "both", RESET_HIDDEN) ? str7 : RESET_ABSOLUTE;
-        this.displayMode = DISPLAY_USED.equals(str8) ? DISPLAY_USED : DISPLAY_REMAINING;
+        this.displayMode = DISPLAY_USED;
         this.metricMode = oneOf(str9, "both", "five_hour", "weekly") ? str9 : "both";
         this.showTitle = z;
         this.showPlan = z2;
@@ -144,9 +144,9 @@ public final class WidgetOptions {
 
     public static WidgetOptions defaults() {
         return new WidgetOptions(STYLE_AUTO, "auto", SURFACE_ONE_UI, "auto", THEME_SYSTEM,
-                ACCENT_BLUE, DEFAULT_OPACITY, RESET_HIDDEN, DISPLAY_REMAINING, "both",
+                ACCENT_BLUE, DEFAULT_OPACITY, RESET_HIDDEN, DISPLAY_USED, "both",
                 false, false, false, false, false, false)
-                .withVisibleMeters(WidgetMeters.serialize(WidgetMeters.defaultVisible()));
+                .withVisibleMeters(WidgetMeters.serialize(CursorWidgetMeters.defaultVisible()));
     }
 
     /** Nearest allowed opacity when background is on; {@code 0} stays fully off. */

@@ -42,7 +42,7 @@ public enum UsageProvider {
     V0("v0", "v0", "v0", "Vercel"),
     WARP("warp", "Warp", "Warp", "Warp");
 
-    public static final UsageProvider DEFAULT = CODEX;
+    public static final UsageProvider DEFAULT = CURSOR;
 
     /** Stable id used in preferences and intents. Never rename an existing id. */
     public final String id;
@@ -113,11 +113,7 @@ public enum UsageProvider {
      */
     public static List<UsageProvider> migrationDefault(Collection<UsageProvider> signedIn) {
         List<UsageProvider> result = new ArrayList<>();
-        for (UsageProvider provider : values()) {
-            if (provider == DEFAULT || (signedIn != null && signedIn.contains(provider))) {
-                result.add(provider);
-            }
-        }
+        result.add(CURSOR);
         return result;
     }
 

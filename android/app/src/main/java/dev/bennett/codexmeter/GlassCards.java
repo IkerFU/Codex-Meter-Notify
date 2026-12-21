@@ -233,9 +233,9 @@ final class GlassCards {
             window = new UsageWindow(0, window.windowSeconds, 0L, 0L);
             detail = "Reset passed · refresh to update";
         }
-        int percent = window.remainingPercent();
+        int percent = UsageDisplay.usedPercent(window);
         c.title = label;
-        c.value = percent + "%";
+        c.value = percent + "% used";
         c.remaining = percent / 100.0;
         boolean daily = window.windowSeconds >= 86_400L;
         c.icon = daily ? "calendar" : "clock";

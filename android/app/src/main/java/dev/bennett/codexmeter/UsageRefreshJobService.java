@@ -96,6 +96,9 @@ public final class UsageRefreshJobService extends JobService {
                             "immediate".equals(this.reason));
                     if (SecureTokenStore.isSignedIn(app)) {
                         RefreshScheduler.scheduleAtNextReset(app, UsageApi.refreshAndCache(app));
+                    }
+                    if (SecureTokenStore.isSignedIn(app)
+                            || SecureTokenStore.isSignedIn(app, UsageProvider.CURSOR)) {
                         AppPreferences.recordRefreshSuccess(app);
                     }
                     WidgetRenderer.updateAll(UsageRefreshJobService.this.getApplicationContext());

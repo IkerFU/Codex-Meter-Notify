@@ -77,6 +77,9 @@ public final class ParserSelfTest {
         testCursorUsageParsing();
         testCursorSandUsageParsing();
         testCursorUsageAlerts();
+        testUsedPercentDisplay();
+        testCursorWidgetMeters();
+        testCursorOnlyProviders();
         testCursorAuth();
         System.out.println("All parser, updater, OAuth, onboarding, and widget-option self-tests passed.");
     }
@@ -2670,13 +2673,13 @@ public final class ParserSelfTest {
         check(WidgetProviders.toggled(two, UsageProvider.CURSOR, true, order, 2).equals(two),
                 "wide lock widgets refuse a third provider");
         check(WidgetProviders.fallback(order, java.util.Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CURSOR)) == UsageProvider.CODEX,
-                "unsaved widgets stay on Codex while it's signed in");
+                UsageProvider.CURSOR)) == UsageProvider.CURSOR,
+                "unsaved widgets show Cursor");
         check(WidgetProviders.fallback(order, java.util.Arrays.asList(UsageProvider.CLAUDE_CODE,
                 UsageProvider.CURSOR)) == UsageProvider.CURSOR,
-                "unsaved widgets without Codex follow tab order");
+                "unsaved widgets show Cursor");
         check(WidgetProviders.fallback(order, java.util.Collections.emptyList())
-                == UsageProvider.CODEX, "unsaved widgets with nobody signed in show Codex");
+                == UsageProvider.CURSOR, "unsaved widgets with nobody signed in show Cursor");
         java.util.List<String> both = java.util.Arrays.asList(WidgetMeters.FIVE_HOUR,
                 WidgetMeters.WEEKLY, WidgetMeters.NEXT_RESET);
         check(WidgetProviders.metersFor(both, true, true, 2).equals(java.util.Arrays.asList(
@@ -2721,9 +2724,9 @@ public final class ParserSelfTest {
     }
 
     private static void testUsageProviders() {
-        check(UsageProvider.DEFAULT == UsageProvider.CODEX, "Codex stays the default provider");
-        check(UsageProvider.fromId(null) == UsageProvider.CODEX, "missing provider -> Codex");
-        check(UsageProvider.fromId("unknown") == UsageProvider.CODEX, "unknown provider -> Codex");
+        check(UsageProvider.DEFAULT == UsageProvider.CURSOR, "Cursor is the default provider");
+        check(UsageProvider.fromId(null) == UsageProvider.CURSOR, "missing provider -> Cursor");
+        check(UsageProvider.fromId("unknown") == UsageProvider.CURSOR, "unknown provider -> Cursor");
         check(UsageProvider.fromId(" CLAUDE_CODE ") == UsageProvider.CLAUDE_CODE,
                 "provider ids are case-insensitive");
         java.util.Set<String> ids = new java.util.HashSet<>();
@@ -2736,11 +2739,11 @@ public final class ParserSelfTest {
 
         List<UsageProvider> all = Arrays.asList(UsageProvider.values());
         List<UsageProvider> codexOnly = Arrays.asList(UsageProvider.CODEX);
-        check(UsageProvider.migrationDefault(null).equals(codexOnly),
-                "an upgrade with no saved choice shows only Codex");
+        check(UsageProvider.migrationDefault(null).equals(Arrays.asList(UsageProvider.CURSOR)),
+                "this fork shows only Cursor");
         check(UsageProvider.migrationDefault(Arrays.asList(UsageProvider.CURSOR,
-                UsageProvider.CODEX)).equals(Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CURSOR)), "an upgrade keeps providers it already signed in to");
+                UsageProvider.CODEX)).equals(Arrays.asList(UsageProvider.CURSOR)),
+                "signed-in Codex does not add a second tab");
         check(UsageProvider.enabledFromIds(null, codexOnly).equals(codexOnly),
                 "no saved choice -> the fallback");
         check(UsageProvider.enabledFromIds(Arrays.asList("", "bogus"), codexOnly)
@@ -3017,12 +3020,12 @@ public final class ParserSelfTest {
         check(snapshot.longWindowIsMonthly(), "Cursor widgets fall back to the monthly window");
         check(snapshot.additionalLimits.size() == 3,
                 "Cursor legacy plan: two model pools and on-demand");
-        check("Cursor models".equals(snapshot.additionalLimits.get(0).name)
+        check("Grok Models".equals(snapshot.additionalLimits.get(0).name)
                         && snapshot.additionalLimits.get(0).primary.usedPercent == 10,
-                "Cursor models pool percent");
-        check("Other models".equals(snapshot.additionalLimits.get(1).name)
+                "Grok Models pool percent");
+        check("Other Models".equals(snapshot.additionalLimits.get(1).name)
                         && snapshot.additionalLimits.get(1).primary.usedPercent == 15,
-                "Other models pool percent");
+                "Other Models pool percent");
         UsageLimit onDemand = snapshot.additionalLimits.get(2);
         check("On-demand ($3 of $10)".equals(onDemand.name)
                         && onDemand.primary.usedPercent == 30 && !onDemand.limitReached,
@@ -3065,10 +3068,13 @@ public final class ParserSelfTest {
                         && weeklyPlan.weekly.usedPercent == 100
                         && weeklyPlan.weekly.windowSeconds == 7L * 24L * 3600L,
                 "Cursor weekly cycle is the weekly window");
-        check(weeklyPlan.additionalLimits.size() == 1
+        check(weeklyPlan.additionalLimits.size() == 3
+                        && "Grok Models".equals(weeklyPlan.additionalLimits.get(0).name)
+                        && weeklyPlan.additionalLimits.get(0).primary.usedPercent == 100
+                        && "Other Models".equals(weeklyPlan.additionalLimits.get(1).name)
                         && "Additional usage ($5 of $20)".equals(
-                                weeklyPlan.additionalLimits.get(0).name),
-                "Cursor current plan shows no model pools and calls extra spend additional usage");
+                                weeklyPlan.additionalLimits.get(2).name),
+                "Cursor current plan shows Grok Models, Other Models, and additional usage");
         UsageSnapshot empty = CursorUsageParser.parse("{\"enabled\":false}", "", 1L);
         check(empty.monthly == null && empty.additionalLimits.isEmpty(),
                 "Cursor response without usage yields no windows");
@@ -3246,6 +3252,57 @@ public final class ParserSelfTest {
         check(CursorUsageAlerts.cycleKey(window).equals(cycle),
                 "window reset is the alert cycle key");
         System.out.println("Cursor alerts: thresholds, on-demand spend, and cycle dedup verified.");
+    }
+
+    private static void testUsedPercentDisplay() {
+        UsageWindow window = new UsageWindow(25, 604800L, 0L, 1_797_811_200L);
+        check(UsageDisplay.usedPercent(window) == 25, "display uses percent used");
+        check(window.remainingPercent() == 75, "remaining is the inverse of used");
+        check("25% used".equals(UsageDisplay.usedLabel(window)), "used label");
+        check(UsageDisplay.tone(10) == 0, "low used percent stays calm");
+        check(UsageDisplay.tone(70) == 1, "70% used is amber");
+        check(UsageDisplay.tone(90) == 2, "90% used is red");
+        check(CursorUsageAlerts.percentReached(80, 80),
+                "alerts fire on the same used-% scale as the bars");
+        System.out.println("Used-percent display: bars, labels, and alert scale verified.");
+    }
+
+    private static void testCursorWidgetMeters() throws Exception {
+        UsageSnapshot snapshot = CursorUsageParser.parse(
+                "{\"billingCycleStart\":\"1791676800000\",\"billingCycleEnd\":\"1792281600000\","
+                        + "\"planUsage\":{\"totalPercentUsed\":40,\"autoPercentUsed\":55,"
+                        + "\"apiPercentUsed\":12}}",
+                "Premium", 1L);
+        UsageLimit grok = CursorSandUsageParser.parseLimit(
+                "{\"usagePercent\":42,\"hasNonZeroIncludedLimit\":true,"
+                        + "\"nextResetTimestampUtc\":\"2026-12-21T00:00:00Z\"}");
+        snapshot = CursorUsageParser.withExtraLimit(snapshot, grok);
+        check(CursorWidgetMeters.defaultVisible().equals(java.util.Arrays.asList(
+                        CursorWidgetMeters.grokBotKey(),
+                        CursorWidgetMeters.grokModelsKey(),
+                        CursorWidgetMeters.otherModelsKey())),
+                "large widget defaults to Grok Bot, Grok Models, Other Models");
+        check(CursorWidgetMeters.usedPercent(snapshot, CursorWidgetMeters.GROK_BOT) == 42,
+                "Grok Bot widget meter reads used percent");
+        check(CursorWidgetMeters.usedPercent(snapshot, CursorWidgetMeters.GROK_MODELS) == 55,
+                "Grok Models widget meter reads used percent");
+        check(CursorWidgetMeters.usedPercent(snapshot, CursorWidgetMeters.OTHER_MODELS) == 12,
+                "Other Models widget meter reads used percent");
+        check(CursorWidgetMeters.usedPercent(null, CursorWidgetMeters.GROK_BOT) == -1,
+                "missing snapshot leaves the meter blank");
+        System.out.println("Cursor large widget: three used-% meters verified.");
+    }
+
+    private static void testCursorOnlyProviders() {
+        check(UsageProvider.DEFAULT == UsageProvider.CURSOR, "app defaults to Cursor");
+        check(WidgetProviders.fallback(null, java.util.Arrays.asList(UsageProvider.CODEX))
+                        == UsageProvider.CURSOR,
+                "widgets fall back to Cursor even if Codex is signed in");
+        check(CursorApi.BACKGROUND_INTERVAL_MILLIS == 15L * 60L * 1000L,
+                "Cursor background refresh stays on the 15-minute cadence");
+        check(CursorUsageAlerts.shouldAlert(true, true, "reset:1", ""),
+                "Cursor alerts can fire without any Codex session");
+        System.out.println("Cursor-only provider defaults and alert evaluation verified.");
     }
 
     private static void check(boolean condition, String name) {

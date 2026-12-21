@@ -155,7 +155,8 @@ public final class WidgetMeters {
     public static boolean isCursorWidgetLimit(UsageLimit limit) {
         if (limit == null || limit.id == null) return false;
         String id = limit.id.toLowerCase(Locale.ROOT);
-        return "cursor_grok_bot".equals(id) || "cursor_on_demand".equals(id);
+        return "cursor_grok_bot".equals(id) || "cursor_on_demand".equals(id)
+                || "cursor_auto".equals(id) || "cursor_api".equals(id);
     }
 
     /**
