@@ -80,6 +80,7 @@ public final class ParserSelfTest {
         testUsedPercentDisplay();
         testCursorWidgetMeters();
         testCursorOnlyProviders();
+        testCursorNotificationStatus();
         testCursorAuth();
         System.out.println("All parser, updater, OAuth, onboarding, and widget-option self-tests passed.");
     }
@@ -3303,6 +3304,26 @@ public final class ParserSelfTest {
         check(CursorUsageAlerts.shouldAlert(true, true, "reset:1", ""),
                 "Cursor alerts can fire without any Codex session");
         System.out.println("Cursor-only provider defaults and alert evaluation verified.");
+    }
+
+    private static void testCursorNotificationStatus() {
+        String off = CursorNotificationStatus.rootSummary(false, 80, false, 90, false);
+        check("Cursor alerts off".equals(off), "no Cursor alerts is not the Codex Off label");
+        check(!off.contains("%"), "root summary has no percent marker");
+        String on = CursorNotificationStatus.rootSummary(true, 80, true, 90, true);
+        check("On · included 80 · Grok Bot 90 · on-demand".equals(on),
+                "root summary lists enabled Cursor and Grok Bot alerts");
+        check(!on.contains("%"), "enabled summary has no percent marker");
+        String threshold = CursorNotificationStatus.thresholdSummary(80);
+        check("80 percent used".equals(threshold), "threshold summary avoids a percent sign");
+        try {
+            String.format(java.util.Locale.US, threshold, "80%");
+            String.format(java.util.Locale.US, on, "Included");
+        } catch (RuntimeException exception) {
+            throw new AssertionError("notification summaries must survive ListPreference formatting",
+                    exception);
+        }
+        System.out.println("Cursor notification status: summaries stay open and match alert state.");
     }
 
     private static void check(boolean condition, String name) {

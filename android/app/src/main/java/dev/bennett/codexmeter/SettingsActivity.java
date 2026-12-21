@@ -456,11 +456,12 @@ public final class SettingsActivity extends AppCompatActivity {
             findPreference("settings_reset_credits").setSummary(resetCreditsSummary(context));
 
             findPreference("settings_notifications").setSummary(
-                    ResetAlertPreferences.enabled(context)
-                            ? metricLabel(ResetAlertPreferences.getMetric(context))
-                            + " at " + ResetAlertPreferences.getThreshold(context) + "%"
-                            : CursorAlertPreferences.anyEnabled(context)
-                                    ? "Cursor usage alerts on" : "Off");
+                    CursorNotificationStatus.rootSummary(
+                            CursorAlertPreferences.includedEnabled(context),
+                            CursorAlertPreferences.includedThreshold(context),
+                            CursorAlertPreferences.grokEnabled(context),
+                            CursorAlertPreferences.grokThreshold(context),
+                            CursorAlertPreferences.onDemandEnabled(context)));
             findPreference("settings_now_bar").setSummary(nowBarRootSummary(context));
 
             int lockWidgets = SamsungLockWidgetSupport.placedWidgets(requireContext()).size();
@@ -1386,7 +1387,7 @@ public final class SettingsActivity extends AppCompatActivity {
                     ? CursorAlertPreferences.includedThreshold(requireContext())
                     : CursorAlertPreferences.grokThreshold(requireContext());
             preference.setValue(current == 80 || current == 90 ? String.valueOf(current) : "custom");
-            preference.setSummary(current + "% used");
+            preference.setSummary(CursorNotificationStatus.thresholdSummary(current));
             preference.setOnPreferenceChangeListener((pref, value) -> {
                 String choice = String.valueOf(value);
                 if ("custom".equals(choice)) {
@@ -1409,7 +1410,7 @@ public final class SettingsActivity extends AppCompatActivity {
                     ? CursorAlertPreferences.includedThreshold(requireContext())
                     : CursorAlertPreferences.grokThreshold(requireContext());
             preference.setValue(saved == 80 || saved == 90 ? String.valueOf(saved) : "custom");
-            preference.setSummary(saved + "% used");
+            preference.setSummary(CursorNotificationStatus.thresholdSummary(saved));
         }
 
         private void showCursorThresholdDialog(boolean included, ListPreference preference) {
@@ -1440,8 +1441,7 @@ public final class SettingsActivity extends AppCompatActivity {
             if (Build.VERSION.SDK_INT >= 33
                     && requireContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != PackageManager.PERMISSION_GRANTED) {
-                requireActivity().requestPermissions(
-                        new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
+                requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
             }
         }
 
@@ -1449,24 +1449,33 @@ public final class SettingsActivity extends AppCompatActivity {
         public void onRequestPermissionsResult(int requestCode, String[] permissions,
                 int[] grantResults) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-            if (requestCode == 8604) {
+            if (requestCode == 8604 && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 CursorAlertNotifier.evaluateCached(requireContext());
             }
         }
 
         private void updateNotificationEnabledState() {
-            boolean enabled = ResetAlertPreferences.enabled(requireContext());
+            // This fork's Notifications page is the Cursor / Grok Bot screen. Codex alert
+            // controls stay hidden so opening the page cannot fall through to them.
+            Preference allow = findPreference("notifications_allowed_ui");
+            if (allow != null) {
+                allow.setVisible(false);
+            }
             if (notificationStylePreference != null) {
-                notificationStylePreference.setEnabled(enabled);
+                notificationStylePreference.setVisible(false);
             }
             if (notificationLowUsageCategory != null) {
-                notificationLowUsageCategory.setVisible(enabled);
+                notificationLowUsageCategory.setVisible(false);
             }
             if (notificationResetCreditCategory != null) {
-                notificationResetCreditCategory.setVisible(enabled);
+                notificationResetCreditCategory.setVisible(false);
             }
             if (notificationTroubleshootingCategory != null) {
-                notificationTroubleshootingCategory.setVisible(enabled);
+                notificationTroubleshootingCategory.setVisible(true);
+            }
+            if (testNotificationPreference != null) {
+                testNotificationPreference.setVisible(false);
             }
         }
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings → Notifications opens the Cursor / Grok Bot alert screen instead of closing back to usage. The row shows the Cursor alert state instead of Codex's Off label.
 - This Android fork now opens straight into Cursor / Grok Build. Other providers are hidden from onboarding, tabs, settings, and widgets.
 - Dashboard cards and widgets show percent used (0% unused through 100% exhausted), with amber and red as usage climbs.
 - The large home-screen widget shows Grok Bot, Grok Models, and Other Models with used-% bars, reset countdown, and on-demand spend when present.

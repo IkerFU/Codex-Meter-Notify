@@ -86,6 +86,7 @@ javac -encoding UTF-8 -cp "$JSON_JAR" -d "$OUT" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorUsageParser.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorSandUsageParser.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorUsageAlerts.java" \
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorNotificationStatus.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageDisplay.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorWidgetMeters.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderCatalog.java" \
