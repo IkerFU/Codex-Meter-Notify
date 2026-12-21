@@ -161,18 +161,10 @@ public final class WidgetConfigActivity extends AppCompatActivity
 
         WidgetOptions saved = AppPreferences.loadWidgetOptions(this, this.appWidgetId);
         this.tapAction = AppPreferences.getWidgetTapAction(this, this.appWidgetId);
-        this.widgetProviders = new ArrayList<>(
-                ProviderPreferences.getWidgetProviders(this, this.appWidgetId));
+        this.widgetProviders = new ArrayList<>();
+        this.widgetProviders.add(UsageProvider.CURSOR);
         UsageSnapshot snapshot = meterSnapshot();
         loadMeterSelection(saved, snapshot);
-
-        content.addView(Ui.separator(this, "Providers"));
-        content.addView(buildProvidersCard());
-        TextView providersHint = Ui.text(this, "Turn on more than one to stack them, one row "
-                + "per provider. Small sizes show the first one or two.", 13.0f,
-                Ui.secondaryText(this.dark));
-        providersHint.setPadding(Ui.dp(this, 24), Ui.dp(this, 8), Ui.dp(this, 24), 0);
-        content.addView(providersHint);
 
         content.addView(Ui.separator(this, "Appearance"));
         RoundedLinearLayout appearanceCard = Ui.seslRowCard(this, this.dark);
@@ -467,11 +459,7 @@ public final class WidgetConfigActivity extends AppCompatActivity
     }
 
     private UsageSnapshot meterSnapshot() {
-        if (this.widgetProviders.size() == 1
-                && this.widgetProviders.get(0) != UsageProvider.CODEX) {
-            return ProviderPreferences.loadSnapshot(this, this.widgetProviders.get(0));
-        }
-        return AppPreferences.loadSnapshot(this);
+        return ProviderPreferences.loadSnapshot(this, UsageProvider.CURSOR);
     }
 
     private List<String> availableMeterKeys(UsageSnapshot snapshot) {

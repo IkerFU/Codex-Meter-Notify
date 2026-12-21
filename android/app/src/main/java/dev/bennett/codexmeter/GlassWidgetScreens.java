@@ -289,7 +289,8 @@ final class GlassWidgetScreens {
             readSize();
             WidgetOptions saved = AppPreferences.loadWidgetOptions(c, appWidgetId);
             tapAction = AppPreferences.getWidgetTapAction(c, appWidgetId);
-            providers = new ArrayList<>(ProviderPreferences.getWidgetProviders(c, appWidgetId));
+            providers = new ArrayList<>();
+            providers.add(UsageProvider.CURSOR);
             snapshot = meterSnapshot(c);
             background = saved.opacity > 0;
             opacityIndex = WidgetOptions.opacityIndex(saved.opacity);
@@ -354,22 +355,6 @@ final class GlassWidgetScreens {
             Section top = GlassScreens.section(null);
             top.rows.add(preview(preview, 200));
             page.sections.add(top);
-
-            Section providerSection = GlassScreens.section("Providers");
-            providerSection.footer = "Turn on more than one to stack them, one row per provider. Small sizes "
-                    + "show the first one or two.";
-            for (UsageProvider provider : ProviderPreferences.getOrder(c)) {
-                providerSection.rows.add(providerRow(provider, providers.contains(provider), on -> {
-                    List<UsageProvider> updated = WidgetProviders.toggled(providers, provider, on,
-                            ProviderPreferences.getOrder(c), WidgetProviders.MAX_HOME);
-                    if (updated.contains(provider) == on) {
-                        providers = updated;
-                        reloadMeters();
-                    }
-                    redraw();
-                }));
-            }
-            page.sections.add(providerSection);
 
             Section appearance = GlassScreens.section("Appearance");
             appearance.rows.add(toggle("background", c.getString(R.string.widget_background), background, on -> {

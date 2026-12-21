@@ -57,20 +57,11 @@ public final class ProviderPreferences {
      * user's choice; an install that never chose gets {@link UsageProvider#migrationDefault}.
      */
     public static List<UsageProvider> getEnabled(Context context) {
-        String saved = prefs(context).getString(KEY_ENABLED, null);
-        if (saved == null || saved.trim().isEmpty()) {
-            // Decided once and saved, so the tabs don't shift when a sign-in changes later.
-            List<UsageProvider> signedIn = new ArrayList<>();
-            for (UsageProvider provider : UsageProvider.values()) {
-                if (SecureTokenStore.isSignedIn(context, provider)) signedIn.add(provider);
-            }
-            List<UsageProvider> initial = UsageProvider.migrationDefault(signedIn);
-            prefs(context).edit().putString(KEY_ENABLED, ids(initial)).apply();
-            return UsageProvider.inOrder(initial, getOrder(context));
-        }
-        return UsageProvider.inOrder(UsageProvider.enabledFromIds(
-                new ArrayList<>(Arrays.asList(saved.split(","))),
-                UsageProvider.migrationDefault(null)), getOrder(context));
+        List<UsageProvider> cursorOnly = new ArrayList<>();
+        cursorOnly.add(UsageProvider.CURSOR);
+        prefs(context).edit().putString(KEY_ENABLED, UsageProvider.CURSOR.id)
+                .putString(KEY_SELECTED, UsageProvider.CURSOR.id).apply();
+        return cursorOnly;
     }
 
     /** Saves the providers picked during setup (at least one). */
@@ -373,7 +364,7 @@ public final class ProviderPreferences {
             if (SecureTokenStore.isSignedIn(context, provider)) signedIn.add(provider);
         }
         List<UsageProvider> fallback = new ArrayList<>();
-        fallback.add(WidgetProviders.fallback(getOrder(context), signedIn));
+        fallback.add(UsageProvider.CURSOR);
         return fallback;
     }
 

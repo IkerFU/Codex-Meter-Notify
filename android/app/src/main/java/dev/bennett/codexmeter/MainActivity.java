@@ -251,13 +251,13 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             startOrContinueSignIn(this.launchSignInProvider);
         }
         refreshSelectedProviderIfStale();
-        if (SecureTokenStore.isSignedIn(this)) {
+        if (SecureTokenStore.isSignedIn(this, UsageProvider.CURSOR)
+                || SecureTokenStore.isSignedIn(this)) {
             if (ProviderPreferences.getPendingSignIn(this) == UsageProvider.CODEX) {
                 AppPreferences.setOAuthPending(this, false, "");
             }
-            UsageSnapshot usageSnapshotLoadSnapshot = AppPreferences.loadSnapshot(this);
-            if (AppPreferences.getRefreshOnLaunch(this)
-                    && (usageSnapshotLoadSnapshot == null || System.currentTimeMillis() - usageSnapshotLoadSnapshot.fetchedAtMillis > 300000)) {
+            if (AppPreferences.getRefreshOnLaunch(this) && CursorUsageApi.isStale(this)
+                    && SecureTokenStore.isSignedIn(this, UsageProvider.CURSOR)) {
                 RefreshScheduler.scheduleImmediate(this);
             }
         }
@@ -812,7 +812,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
                 window, now);
         UsageWaveView wave = new UsageWaveView(this);
         wave.setUsage(label, reset, UsageFormat.estimatedRemaining(pace),
-                window.remainingPercent(),
+                UsageDisplay.usedPercent(window),
                 window.windowSeconds >= 86_400L
                         ? R.drawable.ic_oui_calendar_week : R.drawable.ic_oui_time,
                 invertedWave, pace.accelerated);

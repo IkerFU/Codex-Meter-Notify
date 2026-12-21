@@ -39,6 +39,20 @@ public final class CursorAlertNotifier {
         }
     }
 
+    /** Re-check the cached Cursor snapshot, for example right after the user enables alerts. */
+    public static void evaluateCached(Context context) {
+        if (context == null) return;
+        UsageSnapshot snapshot = ProviderPreferences.loadSnapshot(context, UsageProvider.CURSOR);
+        if (snapshot == null) return;
+        onCursorUsageUpdated(context, snapshot, CursorAlertPreferences.onDemandUsedCents(context));
+    }
+
+    public static boolean sendTestNotification(Context context) {
+        if (context == null) return false;
+        return post(context, 74700, "Cursor usage alerts are working",
+                "Grok Bot, included usage, and on-demand spend alerts can appear on this phone.");
+    }
+
     private static void maybeIncluded(Context context, UsageSnapshot snapshot) {
         UsageWindow window = CursorUsageAlerts.includedWindow(snapshot);
         if (window == null) return;
@@ -115,7 +129,7 @@ public final class CursorAlertNotifier {
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_oui_alarm)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))

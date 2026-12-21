@@ -78,6 +78,11 @@
             android:key="cursor_on_demand_alert_ui"
             android:summary="Notify once when any on-demand spend appears in the billing cycle"
             android:title="On-demand spend alerts" />
+        <Preference
+            android:key="cursor_notification_test"
+            android:summary="Check permission and delivery on this phone"
+            android:title="Send test notification"
+            app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
     <PreferenceCategory

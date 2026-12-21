@@ -63,13 +63,13 @@ public final class CursorUsageParser {
             if (!Double.isNaN(percent)) {
                 plan = new UsageWindow(roundPercent(percent), cycleSeconds, 0L, resetSeconds);
             }
-            // Only legacy monthly plans split usage into two pools. Connect JSON drops zero
+            // Auto/Composer (Grok models) and API (other models) pools. Connect JSON drops zero
             // values, so when one pool is reported the other is shown at 0%.
-            if (!weekly && (!Double.isNaN(number(planUsage, "autoPercentUsed"))
-                    || !Double.isNaN(number(planUsage, "apiPercentUsed")))) {
-                addPool(limits, planUsage, "autoPercentUsed", "auto", "Cursor models",
+            if (!Double.isNaN(number(planUsage, "autoPercentUsed"))
+                    || !Double.isNaN(number(planUsage, "apiPercentUsed"))) {
+                addPool(limits, planUsage, "autoPercentUsed", "auto", "Grok Models",
                         cycleSeconds, resetSeconds);
-                addPool(limits, planUsage, "apiPercentUsed", "api", "Other models",
+                addPool(limits, planUsage, "apiPercentUsed", "api", "Other Models",
                         cycleSeconds, resetSeconds);
             }
         }

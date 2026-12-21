@@ -79,15 +79,7 @@ public final class WidgetProviders {
      */
     public static UsageProvider fallback(List<UsageProvider> order,
             Collection<UsageProvider> signedIn) {
-        if (signedIn == null || signedIn.isEmpty() || signedIn.contains(UsageProvider.CODEX)) {
-            return UsageProvider.CODEX;
-        }
-        if (order != null) {
-            for (UsageProvider provider : order) {
-                if (signedIn.contains(provider)) return provider;
-            }
-        }
-        return UsageProvider.CODEX;
+        return UsageProvider.CURSOR;
     }
 
     /**

@@ -298,10 +298,8 @@ public final class SettingsActivity extends AppCompatActivity {
         }
 
         private void bindRoot() {
-            findPreference("settings_providers").setOnPreferenceClickListener(preference -> {
-                Ui.startSecondaryActivity(requireActivity(), ProvidersActivity.class);
-                return true;
-            });
+            Preference providers = findPreference("settings_providers");
+            if (providers != null) providers.setVisible(false);
             bindPageLink("settings_accounts", PAGE_ACCOUNTS);
             bindPageLink("settings_appearance", PAGE_APPEARANCE);
             bindPageLink("settings_refresh_usage", PAGE_REFRESH_USAGE);
@@ -443,7 +441,10 @@ public final class SettingsActivity extends AppCompatActivity {
             if (enabled.size() > named) {
                 providers.append(" + ").append(enabled.size() - named).append(" more");
             }
-            findPreference("settings_providers").setSummary(providers.toString());
+            Preference providersPref = findPreference("settings_providers");
+            if (providersPref != null) {
+                providersPref.setVisible(false);
+            }
             String theme = AppPreferences.getAppTheme(context);
             String themeLabel = WidgetOptions.THEME_SYSTEM.equals(theme)
                     ? "System default"
@@ -1335,27 +1336,48 @@ public final class SettingsActivity extends AppCompatActivity {
             included.setOnPreferenceChangeListener((preference, value) -> {
                 boolean enabled = (Boolean) value;
                 CursorAlertPreferences.setIncludedEnabled(requireContext(), enabled);
-                if (enabled) requestCursorAlertPermission();
+                if (enabled) {
+                    requestCursorAlertPermission();
+                    CursorAlertNotifier.evaluateCached(requireContext());
+                }
                 includedThreshold.setEnabled(enabled);
                 return true;
             });
             grok.setOnPreferenceChangeListener((preference, value) -> {
                 boolean enabled = (Boolean) value;
                 CursorAlertPreferences.setGrokEnabled(requireContext(), enabled);
-                if (enabled) requestCursorAlertPermission();
+                if (enabled) {
+                    requestCursorAlertPermission();
+                    CursorAlertNotifier.evaluateCached(requireContext());
+                }
                 grokThreshold.setEnabled(enabled);
                 return true;
             });
             onDemand.setOnPreferenceChangeListener((preference, value) -> {
                 boolean enabled = (Boolean) value;
                 CursorAlertPreferences.setOnDemandEnabled(requireContext(), enabled);
-                if (enabled) requestCursorAlertPermission();
+                if (enabled) {
+                    requestCursorAlertPermission();
+                    CursorAlertNotifier.evaluateCached(requireContext());
+                }
                 return true;
             });
             bindCursorThreshold(includedThreshold, true);
             bindCursorThreshold(grokThreshold, false);
             includedThreshold.setEnabled(included.isChecked());
             grokThreshold.setEnabled(grok.isChecked());
+            Preference cursorTest = findPreference("cursor_notification_test");
+            if (cursorTest != null) {
+                cursorTest.setOnPreferenceClickListener(preference -> {
+                    requestCursorAlertPermission();
+                    boolean sent = CursorAlertNotifier.sendTestNotification(requireContext());
+                    Toast.makeText(requireContext(), sent
+                            ? "Test notification sent."
+                            : "Allow notifications for this app, then try again.",
+                            sent ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                    return true;
+                });
+            }
         }
 
         private void bindCursorThreshold(ListPreference preference, boolean included) {
@@ -1418,7 +1440,17 @@ public final class SettingsActivity extends AppCompatActivity {
             if (Build.VERSION.SDK_INT >= 33
                     && requireContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
+                requireActivity().requestPermissions(
+                        new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
+            }
+        }
+
+        @Override
+        public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                int[] grantResults) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+            if (requestCode == 8604) {
+                CursorAlertNotifier.evaluateCached(requireContext());
             }
         }
 
