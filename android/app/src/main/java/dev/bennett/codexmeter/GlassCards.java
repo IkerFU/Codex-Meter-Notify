@@ -180,11 +180,13 @@ final class GlassCards {
                     ProviderPreferences.getDashboardOrder(a, target), available)) {
                 if (DashboardSections.FIVE_HOUR.equals(key)) {
                     out.add(meter(a, target, MainActivity.cadenceLabel(snapshot.fiveHour), snapshot,
-                            snapshot.fiveHour, now));
+                            snapshot.fiveHour, now, null));
                 } else if (DashboardSections.WEEKLY.equals(key)) {
-                    out.add(meter(a, target, "Weekly", snapshot, snapshot.weekly, now));
+                    out.add(meter(a, target, target == UsageProvider.CURSOR
+                            ? "Included usage" : "Weekly", snapshot, snapshot.weekly, now, null));
                 } else if (DashboardSections.MONTHLY.equals(key)) {
-                    out.add(meter(a, target, "Monthly", snapshot, snapshot.monthly, now));
+                    out.add(meter(a, target, target == UsageProvider.CURSOR
+                            ? "Included usage" : "Monthly", snapshot, snapshot.monthly, now, null));
                 } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
                     out.add(history(a, target, snapshot));
                 } else if (DashboardSections.RESET_CREDITS.equals(key)) {
@@ -197,13 +199,15 @@ final class GlassCards {
                     boolean cadence = target != UsageProvider.CURSOR;
                     if (limit.primary != null) {
                         out.add(meter(a, target, cadence ? MainActivity.limitTitle(limit) + " · "
-                                + MainActivity.cadenceLabel(limit.primary) : limit.displayName(),
-                                snapshot, limit.primary, now));
+                                + MainActivity.cadenceLabel(limit.primary)
+                                : CursorSpendText.cardTitle(limit),
+                                snapshot, limit.primary, now, limit));
                     }
                     if (limit.secondary != null) {
                         out.add(meter(a, target, cadence ? MainActivity.limitTitle(limit) + " · "
-                                + MainActivity.cadenceLabel(limit.secondary) : limit.displayName(),
-                                snapshot, limit.secondary, now));
+                                + MainActivity.cadenceLabel(limit.secondary)
+                                : CursorSpendText.cardTitle(limit),
+                                snapshot, limit.secondary, now, limit));
                     }
                 }
             }
@@ -220,13 +224,17 @@ final class GlassCards {
         }
     }
 
-    /** A usage window, as the One UI wave card shows it. */
     private static Card meter(MainActivity a, UsageProvider provider, String label,
             UsageSnapshot snapshot, UsageWindow window, long now) {
+        return meter(a, provider, label, snapshot, window, now, null);
+    }
+
+    /** A usage window, as the One UI wave card shows it. */
+    private static Card meter(MainActivity a, UsageProvider provider, String label,
+            UsageSnapshot snapshot, UsageWindow window, long now, UsageLimit limit) {
         Card c = new Card(Card.Kind.METER);
-        String reset = UsageFormat.reset(a, window, WidgetOptions.RESET_RELATIVE,
-                snapshot.fetchedAtMillis, now);
-        String detail = reset.isEmpty() ? null : "Resets " + reset;
+        String reset = CursorSpendText.resetCountdown(window, snapshot.fetchedAtMillis, now);
+        String detail = reset.isEmpty() ? null : CursorSpendText.singleReset(reset);
         long resetAt = window.effectiveResetAtMillis(snapshot.fetchedAtMillis);
         if (window.showsResetCountdown() && resetAt > 0L && resetAt <= now) {
             // Saved numbers from before this window reset: show it refilled until a refresh confirms.
@@ -239,13 +247,19 @@ final class GlassCards {
         c.remaining = percent / 100.0;
         boolean daily = window.windowSeconds >= 86_400L;
         c.icon = daily ? "calendar" : "clock";
-        c.color = daily ? "#5856d6" : "#007aff";
-        c.detail = detail;
+        c.color = CursorSpendText.usedColor(percent, Ui.isDark(a));
+        String spend = CursorSpendText.isOnDemand(limit)
+                ? CursorSpendText.amountLine(limit, EurRateStore.cached(a)) : "";
+        c.detail = spend.isEmpty() ? detail
+                : (detail == null || detail.isEmpty() ? spend : spend + " · " + detail);
         UsagePace.Assessment pace = UsagePacePreferences.assess(a, provider, snapshot, window, now);
         String estimate = UsageFormat.estimatedRemaining(pace);
         c.fast = pace != null && pace.accelerated;
         String left = estimate.replace("Est. ", "");
-        if (c.fast) {
+        if (!spend.isEmpty()) {
+            c.paceLabel = null;
+            c.pace = null;
+        } else if (c.fast) {
             c.paceLabel = "Running out early";
             c.pace = left.isEmpty() ? null : left + " left";
             if (c.pace == null) {

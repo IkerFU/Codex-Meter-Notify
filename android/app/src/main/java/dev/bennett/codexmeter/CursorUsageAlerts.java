@@ -14,6 +14,8 @@ public final class CursorUsageAlerts {
     public static final int MAX_THRESHOLD = 100;
     public static final String KIND_INCLUDED = "included";
     public static final String KIND_GROK_BOT = "grok_bot";
+    public static final String KIND_GROK_MODELS = "grok_models";
+    public static final String KIND_OTHER_MODELS = "other_models";
     public static final String KIND_ON_DEMAND = "on_demand";
 
     private CursorUsageAlerts() {
@@ -72,6 +74,30 @@ public final class CursorUsageAlerts {
     public static UsageWindow grokBotWindow(UsageSnapshot snapshot) {
         UsageLimit limit = CursorSandUsageParser.findLimit(snapshot);
         return limit == null ? null : limit.primary;
+    }
+
+    public static UsageWindow grokModelsWindow(UsageSnapshot snapshot) {
+        return poolWindow(snapshot, CursorWidgetMeters.GROK_MODELS);
+    }
+
+    public static UsageWindow otherModelsWindow(UsageSnapshot snapshot) {
+        return poolWindow(snapshot, CursorWidgetMeters.OTHER_MODELS);
+    }
+
+    private static UsageWindow poolWindow(UsageSnapshot snapshot, String id) {
+        UsageLimit limit = CursorWidgetMeters.find(snapshot, id);
+        return limit == null ? null : limit.primary;
+    }
+
+    /**
+     * Whether a used-percent alert should fire for this refresh. Used by the notifier and by
+     * self-tests that stand in for a real usage refresh without posting Android notifications.
+     */
+    public static boolean shouldFirePercentAlert(boolean enabled, UsageWindow window, int threshold,
+            String lastAlertedCycle) {
+        if (window == null) return false;
+        return shouldAlert(enabled, percentReached(window.usedPercent, threshold),
+                cycleKey(window), lastAlertedCycle);
     }
 
     public static UsageLimit onDemandLimit(UsageSnapshot snapshot) {

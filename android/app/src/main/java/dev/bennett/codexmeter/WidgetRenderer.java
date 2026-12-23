@@ -180,30 +180,36 @@ public final class WidgetRenderer {
         UsageProvider provider = providers == null || providers.isEmpty()
                 ? UsageProvider.DEFAULT : providers.get(0);
         boolean multi = providers != null && providers.size() > 1;
-        boolean cursorLarge = !multi && provider == UsageProvider.CURSOR
-                && STYLE_BATTERY_LIST.equals(str);
+        boolean cursorWidget = !multi && provider == UsageProvider.CURSOR;
+        int cursorHeight = currentHeight(context, bundle);
+        boolean cursorLarge = cursorWidget && (STYLE_BATTERY_LIST.equals(str)
+                || cursorHeight >= 130 || cursorHeight <= 0);
+        boolean cursorCompact = cursorWidget && !cursorLarge;
         RemoteViews remoteViews = new RemoteViews(context.getPackageName(),
-                cursorLarge ? R.layout.widget_cursor_large : layoutForStyle(str, i2));
+                cursorLarge ? R.layout.widget_cursor_large
+                        : cursorCompact ? R.layout.widget_cursor_compact
+                        : layoutForStyle(str, i2));
         boolean zChooseDark = chooseDark(context, widgetOptions);
         WidgetState widgetStateFrom = WidgetState.from(context, widgetOptions, provider);
         List<MeterSlot> slots = multi
                 ? resolveMultiSlots(context, widgetOptions, str, bundle, providers)
                 : resolveSlots(context, widgetOptions, widgetStateFrom, str, bundle, provider);
         applyRootAndHeader(context, remoteViews, i, widgetOptions, zChooseDark, widgetStateFrom);
-        remoteViews.setTextViewText(R.id.widget_title, multi ? "USAGE"
+        remoteViews.setTextViewText(R.id.widget_title, cursorWidget ? "Grok Build"
+                : multi ? "USAGE"
                 : provider == UsageProvider.CODEX ? context.getString(R.string.widget_title)
                 : provider.accountName.toUpperCase(java.util.Locale.ROOT));
         if (provider != UsageProvider.CODEX) {
             applyProviderOpenIntent(context, remoteViews, i, provider);
         }
-        if (STYLE_MICRO.equals(str)) {
+        if (cursorLarge || cursorCompact) {
+            renderCursorMeters(context, remoteViews, widgetOptions, zChooseDark, cursorCompact);
+        } else if (STYLE_MICRO.equals(str)) {
             renderMicro(remoteViews, widgetOptions, zChooseDark, widgetStateFrom, slots);
         } else if (WidgetOptions.STYLE_RINGS.equals(str)) {
             renderGraphic(context, remoteViews, widgetOptions, zChooseDark, widgetStateFrom, true, i2, slots);
         } else if (STYLE_FOUR_DIALS.equals(str)) {
             renderFourDials(context, remoteViews, widgetOptions, zChooseDark, slots);
-        } else if (cursorLarge) {
-            renderCursorLarge(context, remoteViews, widgetOptions, zChooseDark);
         } else if (STYLE_BATTERY_LIST.equals(str)) {
             renderBatteryList(context, remoteViews, widgetOptions, zChooseDark, slots);
         } else if (WidgetOptions.STYLE_DIALS.equals(str)) {
@@ -603,36 +609,38 @@ public final class WidgetRenderer {
         }
     }
 
-    private static void renderCursorLarge(Context context, RemoteViews remoteViews,
-            WidgetOptions options, boolean dark) {
+    private static void renderCursorMeters(Context context, RemoteViews remoteViews,
+            WidgetOptions options, boolean dark, boolean compact) {
         int text = WidgetGraphics.mainTextColor(dark);
         int muted = mutedColor(dark);
         int track = WidgetGraphics.trackColor(dark);
         UsageSnapshot snapshot = SecureTokenStore.isSignedIn(context, UsageProvider.CURSOR)
                 ? ProviderPreferences.loadSnapshot(context, UsageProvider.CURSOR) : null;
-        remoteViews.setTextViewText(R.id.widget_title, "GROK BUILD");
+        remoteViews.setTextViewText(R.id.widget_title, "Grok Build");
         remoteViews.setTextColor(R.id.widget_title, text);
         remoteViews.setViewVisibility(R.id.widget_title, View.VISIBLE);
+        long now = System.currentTimeMillis();
+        long fetched = snapshot == null ? 0L : snapshot.fetchedAtMillis;
         bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_BOT,
-                R.id.cursor_grok_bot_value, R.id.cursor_grok_bot_progress, text, track, 0xFF5B8CFF);
+                R.id.cursor_grok_bot_value, R.id.cursor_grok_bot_progress,
+                R.id.cursor_grok_bot_reset, fetched, now, text, muted, track, compact);
         bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_MODELS,
-                R.id.cursor_grok_models_value, R.id.cursor_grok_models_progress, text, track,
-                0xFF34C759);
+                R.id.cursor_grok_models_value, R.id.cursor_grok_models_progress,
+                R.id.cursor_grok_models_reset, fetched, now, text, muted, track, compact);
         bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.OTHER_MODELS,
-                R.id.cursor_other_models_value, R.id.cursor_other_models_progress, text, track,
-                0xFFFF9F0A);
-        UsageLimit grokBot = CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_BOT);
-        String reset = grokBot == null || grokBot.primary == null || snapshot == null ? ""
-                : UsageFormat.reset(context, grokBot.primary, WidgetOptions.RESET_RELATIVE,
-                        snapshot.fetchedAtMillis, System.currentTimeMillis());
-        remoteViews.setTextViewText(R.id.cursor_reset,
-                reset.isEmpty() ? "Used %" : "Resets " + reset);
-        remoteViews.setTextColor(R.id.cursor_reset, muted);
-        double spend = CursorAlertPreferences.onDemandUsedCents(context);
-        if (spend > 0) {
+                R.id.cursor_other_models_value, R.id.cursor_other_models_progress,
+                R.id.cursor_other_models_reset, fetched, now, text, muted, track, compact);
+        UsageLimit onDemand = CursorUsageAlerts.onDemandLimit(snapshot);
+        String spendLine = CursorSpendText.amountLine(onDemand, EurRateStore.cached(context));
+        if (spendLine.isEmpty()) {
+            double spend = CursorAlertPreferences.onDemandUsedCents(context);
+            if (spend > 0) spendLine = CursorUsageParser.dollars(spend);
+        }
+        if (!spendLine.isEmpty()) {
             remoteViews.setViewVisibility(R.id.cursor_on_demand, View.VISIBLE);
             remoteViews.setTextViewText(R.id.cursor_on_demand,
-                    "On-demand " + CursorUsageParser.dollars(spend));
+                    (onDemand == null ? "On-demand" : CursorSpendText.cardTitle(onDemand))
+                            + "  " + spendLine);
             remoteViews.setTextColor(R.id.cursor_on_demand, muted);
         } else {
             remoteViews.setViewVisibility(R.id.cursor_on_demand, View.GONE);
@@ -640,17 +648,27 @@ public final class WidgetRenderer {
         remoteViews.setTextColor(R.id.cursor_grok_bot_label, text);
         remoteViews.setTextColor(R.id.cursor_grok_models_label, text);
         remoteViews.setTextColor(R.id.cursor_other_models_label, text);
+        CursorAlertNotifier.evaluateCached(context);
     }
 
     private static void bindCursorMeter(RemoteViews remoteViews, UsageSnapshot snapshot, String id,
-            int valueId, int progressId, int text, int track, int calm) {
+            int valueId, int progressId, int resetId, long fetchedAt, long now, int text,
+            int muted, int track, boolean compact) {
         int used = CursorWidgetMeters.usedPercent(snapshot, id);
-        remoteViews.setTextViewText(valueId, used < 0 ? "—%" : used + "%");
+        remoteViews.setTextViewText(valueId, used < 0 ? "—%"
+                : compact ? used + "%" : used + "% used");
         remoteViews.setTextColor(valueId, text);
-        int tone = used < 0 ? 0 : UsageDisplay.tone(used);
-        int accent = tone >= 2 ? 0xFFE53935 : tone == 1 ? 0xFFFF9F0A : calm;
+        int accent = used < 0 ? 0xFF34C759 : CursorSpendText.usedColorInt(used);
         applyProgressColors(remoteViews, progressId, accent, track);
         remoteViews.setProgressBar(progressId, 100, Math.max(0, used), false);
+        UsageLimit limit = CursorWidgetMeters.find(snapshot, id);
+        String reset = limit == null ? ""
+                : compact
+                        ? CursorSpendText.resetShort(limit.primary, fetchedAt, now)
+                        : CursorSpendText.resetCountdown(limit.primary, fetchedAt, now);
+        remoteViews.setTextViewText(resetId, reset);
+        remoteViews.setTextColor(resetId, muted);
+        remoteViews.setViewVisibility(resetId, reset.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private static void renderBatteryList(Context context, RemoteViews remoteViews,

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Dashboard cards and home-screen widgets use shorter titles, a single reset phrase, used-% labels, and Team on-demand spend in euros when a USD→EUR rate is cached.
+- Each Grok Bot, Grok Models, and Other Models bar on the home-screen widget shows its own reset countdown.
+- Real usage notifications now re-check after every refresh, including skipped background fetches, and cover Grok Models and Other Models as well as Grok Bot and included usage.
 - This Android fork now opens straight into Cursor / Grok Build. Other providers are hidden from onboarding, tabs, settings, and widgets.
 - Dashboard cards and widgets show percent used (0% unused through 100% exhausted), with amber and red as usage climbs.
 - The large home-screen widget shows Grok Bot, Grok Models, and Other Models with used-% bars, reset countdown, and on-demand spend when present.

@@ -30,12 +30,16 @@ public final class CursorUsageApi {
             if (!CursorApi.isRefreshDue(System.currentTimeMillis(),
                     cached == null ? 0L : cached.fetchedAtMillis,
                     userRequested ? STALE_AFTER_MILLIS : CursorApi.BACKGROUND_INTERVAL_MILLIS)) {
+                // A skipped fetch must still re-check thresholds. Usage can already be over
+                // the alert line from the last successful refresh.
+                CursorAlertNotifier.evaluateCached(context);
                 return;
             }
             refreshAndCache(context);
         } catch (Exception exception) {
             DiagnosticLog.warn(context, "scheduler", "cursor_background_refresh_failed",
                     "error", exception.getClass().getSimpleName());
+            CursorAlertNotifier.evaluateCached(context);
         }
     }
 
@@ -97,6 +101,7 @@ public final class CursorUsageApi {
                     throw new Exception("Usage was received, but it could not be saved on this device.");
                 }
                 UsageHistoryRecorder.record(context, PROVIDER, snapshot);
+                EurRateStore.refresh(context);
                 CursorAlertNotifier.onCursorUsageUpdated(context, snapshot,
                         CursorUsageParser.onDemandUsedCents(usage.body));
                 DiagnosticLog.info(context, "refresh", "cursor_usage_refresh_succeeded",
