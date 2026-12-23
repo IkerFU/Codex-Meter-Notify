@@ -23,6 +23,7 @@ public final class AppPreferences {
     private static final String KEY_MATERIAL_YOU = "material_you";
     private static final String KEY_ONE_UI_9_DESIGN = "one_ui_9_design";
     private static final String KEY_APP_DESIGN = "app_design";
+    private static final String KEY_USAGE_DISPLAY = "usage_display_mode";
     /** Settings → Appearance → Design choices. */
     public static final String DESIGN_CLASSIC = "classic";
     public static final String DESIGN_ONE_UI_9 = "one_ui_9";
@@ -62,7 +63,11 @@ public final class AppPreferences {
             return false;
         }
         try {
-            return prefs(context).edit().putString(KEY_SNAPSHOT, usageSnapshot.toJson().toString()).remove(KEY_ERROR).remove(KEY_ERROR_AT).commit();
+            boolean saved = prefs(context).edit().putString(KEY_SNAPSHOT, usageSnapshot.toJson().toString()).remove(KEY_ERROR).remove(KEY_ERROR_AT).commit();
+            if (saved) {
+                ProviderPreferences.saveSnapshot(context, UsageProvider.CURSOR, usageSnapshot);
+            }
+            return saved;
         } catch (Exception e) {
             setLastError(context, "Could not cache the latest usage response.");
             return false;
@@ -70,6 +75,10 @@ public final class AppPreferences {
     }
 
     public static UsageSnapshot loadSnapshot(Context context) {
+        UsageSnapshot cursor = ProviderPreferences.loadSnapshot(context, UsageProvider.CURSOR);
+        if (cursor != null) {
+            return cursor;
+        }
         String string = prefs(context).getString(KEY_SNAPSHOT, null);
         if (string == null || string.isEmpty()) {
             return null;
@@ -89,10 +98,6 @@ public final class AppPreferences {
                 .remove(KEY_REFRESH_FAILURES).apply();
         NowBarManager.stop(context);
         NowBarPreferences.clearSuppression(context);
-        ResetNotificationManager.clearState(context);
-        ResetCreditExpiryScheduler.cancelAll(context);
-        ResetCreditExpiryApplyScheduler.cancelAll(context);
-        ResetCreditExpiryApplyReceiver.clearState(context);
         PhoneWearSync.pushUsage(context, null);
     }
 
@@ -160,38 +165,12 @@ public final class AppPreferences {
         return lastError;
     }
 
-    public static boolean saveResetCredits(Context context, ResetCreditsSnapshot resetCreditsSnapshot) {
-        if (resetCreditsSnapshot == null) {
-            return false;
-        }
-        try {
-            return prefs(context).edit().putString(KEY_RESET_CREDITS, resetCreditsSnapshot.toJson().toString()).remove(KEY_RESET_ERROR).remove(KEY_RESET_ERROR_AT).commit();
-        } catch (Exception e) {
-            setResetCreditsError(context, "Could not cache Codex reset credits.");
-            return false;
-        }
+    public static boolean saveResetCredits(Context context, Object resetCreditsSnapshot) {
+        return false;
     }
 
-    public static ResetCreditsSnapshot loadResetCredits(Context context) {
-        ResetCreditsSnapshot resetCreditsSnapshotFromJson = null;
-        String string = prefs(context).getString(KEY_RESET_CREDITS, null);
-        if (string != null && !string.isEmpty()) {
-            try {
-                resetCreditsSnapshotFromJson = ResetCreditsSnapshot.fromJson(new JSONObject(string));
-            } catch (Exception e) {
-            }
-        }
-        UsageSnapshot usageSnapshotLoadSnapshot = loadSnapshot(context);
-        if (usageSnapshotLoadSnapshot != null && usageSnapshotLoadSnapshot.resetCreditsAvailable >= 0) {
-            if (resetCreditsSnapshotFromJson == null) {
-                return ResetCreditsSnapshot.summary(usageSnapshotLoadSnapshot.resetCreditsAvailable, usageSnapshotLoadSnapshot.fetchedAtMillis);
-            }
-            if (usageSnapshotLoadSnapshot.fetchedAtMillis > resetCreditsSnapshotFromJson.fetchedAtMillis && usageSnapshotLoadSnapshot.resetCreditsAvailable != resetCreditsSnapshotFromJson.availableCount) {
-                return ResetCreditsSnapshot.summary(usageSnapshotLoadSnapshot.resetCreditsAvailable, usageSnapshotLoadSnapshot.fetchedAtMillis);
-            }
-            return resetCreditsSnapshotFromJson;
-        }
-        return resetCreditsSnapshotFromJson;
+    public static Object loadResetCredits(Context context) {
+        return null;
     }
 
     public static void setResetCreditsError(Context context, String str) {
@@ -213,15 +192,6 @@ public final class AppPreferences {
     public static String getVisibleResetCreditsError(Context context) {
         String resetCreditsError = getResetCreditsError(context);
         if (resetCreditsError.isEmpty()) {
-            return "";
-        }
-        ResetCreditsSnapshot resetCreditsSnapshotLoadResetCredits = loadResetCredits(context);
-        if (resetCreditsSnapshotLoadResetCredits != null) {
-            long j = prefs(context).getLong(KEY_RESET_ERROR_AT, 0L);
-            if (j <= 0 || j > resetCreditsSnapshotLoadResetCredits.fetchedAtMillis) {
-                return Math.max(0L, System.currentTimeMillis() - resetCreditsSnapshotLoadResetCredits.fetchedAtMillis) < 1800000 ? "" : resetCreditsError;
-            }
-            clearResetCreditsError(context);
             return "";
         }
         return resetCreditsError;
@@ -477,6 +447,16 @@ public final class AppPreferences {
     /** When enabled, pages use Apple's Liquid Glass chrome from the Glasse library. */
     public static boolean isLiquidGlassDesign(Context context) {
         return DESIGN_LIQUID_GLASS.equals(getDesign(context));
+    }
+
+    /** Settings → Appearance → Display: {@code used} (default) or {@code remaining}. */
+    public static String getUsageDisplayMode(Context context) {
+        return UsageDisplay.normalize(prefs(context).getString(KEY_USAGE_DISPLAY, UsageDisplay.MODE_USED));
+    }
+
+    public static void setUsageDisplayMode(Context context, String mode) {
+        prefs(context).edit().putString(KEY_USAGE_DISPLAY, UsageDisplay.normalize(mode)).commit();
+        WidgetRenderer.updateAll(context);
     }
 
     public static String getAppStyle(Context context) {

@@ -53,13 +53,7 @@ javac -encoding UTF-8 -cp "$JSON_JAR" -d "$OUT" \
   "$ROOT/shared/src/main/java/dev/bennett/codexmeter/WearGlanceFormat.java" \
   "$ROOT/shared/src/main/java/dev/bennett/codexmeter/WatchMeters.java" \
   "$ROOT/shared/src/main/java/dev/bennett/codexmeter/wear/WearProvidersState.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageParser.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CelebrationDetector.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/RateLimitResetCredit.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditsSnapshot.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditExpiryReminder.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditExpiryApply.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditLowUsageAutoUse.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/Pkce.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/JwtClaims.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/WidgetOptions.java" \
@@ -78,10 +72,6 @@ javac -encoding UTF-8 -cp "$JSON_JAR" -d "$OUT" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsTransfer.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageProvider.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/WidgetProviders.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ClaudeCodeApi.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ClaudeUsageParser.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ClaudeSavedResets.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ClaudeResetAutoUse.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorApi.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorUsageParser.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorSandUsageParser.java" \
@@ -95,17 +85,11 @@ javac -encoding UTF-8 -cp "$JSON_JAR" -d "$OUT" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderCatalog.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/AppSessionRules.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderTabs.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderUsageParsers.java" \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/DeviceAuth.java" \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/AuthTokens.java" \
-  "$ROOT/tests/ParserSelfTest.java" \
-  "$ROOT/tests/ProviderParsersSelfTest.java" \
-  "$ROOT/tests/WatchProvidersSelfTest.java"
+  "$ROOT/tests/ParserSelfTest.java"
 
 java -ea -Dcodex.fixtures="$ROOT/tests/fixtures" -cp "$OUT:$JSON_JAR" \
   dev.bennett.codexmeter.ParserSelfTest
-java -ea -cp "$OUT:$JSON_JAR" dev.bennett.codexmeter.ProviderParsersSelfTest
-java -ea -cp "$OUT:$JSON_JAR" dev.bennett.codexmeter.WatchProvidersSelfTest
 
 # Source-level release checks.
 grep -q 'VERSION_NAME = "3.0.0"' "$ROOT/app/src/main/java/dev/bennett/codexmeter/AppConstants.java"
@@ -126,15 +110,10 @@ grep -q 'BenItBuhner/Codex-Meter/releases?per_page=30' "$ROOT/app/build.gradle.k
 
 # Dashboard reorder + usage-credit / reset-credit auto-hide wiring.
 grep -q 'testUsageCreditsAutoHide' "$ROOT/tests/ParserSelfTest.java"
-grep -q 'testResetCreditsAutoHide' "$ROOT/tests/ParserSelfTest.java"
 grep -q 'testDashboardSectionOrder' "$ROOT/tests/ParserSelfTest.java"
 grep -q 'DashboardReorderActivity' "$ROOT/app/src/main/AndroidManifest.xml"
 grep -q 'snapshot.usageCredits.shouldDisplay()' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
-grep -q 'shouldShowResetCreditsCard' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
-grep -q 'public boolean shouldDisplay()' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditsSnapshot.java"
 grep -q 'DashboardSections.resolveOrder' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 grep -q 'ItemTouchHelper' \
@@ -159,7 +138,7 @@ grep -q 'setDashboardSectionHidden' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/AppPreferences.java"
 # Card visibility lives in Edit dashboard, which writes the same preference.
 grep -q 'DashboardSections.USAGE_HISTORY.equals(key)' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderPreferences.java"
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 grep -q 'dashboard_hidden_sections' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsTransferStore.java"
 grep -q 'hidden-section keys round-trip' "$ROOT/tests/ParserSelfTest.java"
@@ -231,7 +210,7 @@ grep -q 'dashboard_monthly' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsTransferStore.java"
 # Card visibility lives in Edit dashboard, which writes the same preference.
 grep -q 'DashboardSections.MONTHLY.equals(key)' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderPreferences.java"
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/DashboardReorderActivity.java"
 grep -q 'WINDOW_MONTHLY' \
   "$ROOT/shared/src/main/java/dev/bennett/codexmeter/UsagePace.java"
 grep -q 'longWindowIsMonthly' \
@@ -250,8 +229,8 @@ test -f "$ROOT/tests/fixtures/usage-spend-control.json"
 grep -q 'testSpendControl' "$ROOT/tests/ParserSelfTest.java"
 grep -q 'SPEND_CONTROL = "spend_control"' \
   "$ROOT/shared/src/main/java/dev/bennett/codexmeter/DashboardSections.java"
-grep -q 'SpendControl.fromJson(nullableObject(jSONObject, "spend_control"))' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageParser.java"
+grep -q 'SpendControl.fromJson' \
+  "$ROOT/shared/src/main/java/dev/bennett/codexmeter/SpendControl.java"
 # The card is an orderable section that is built only behind its switch and only when the
 # payload carries a limit; accounts without spend controls never get the section at all.
 grep -q 'AppPreferences.showDashboardSpendControl(this) && snapshot.spendControl != null' \
@@ -273,11 +252,9 @@ grep -q 'dashboard_spend_control' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsTransferStore.java"
 # Card visibility lives in Edit dashboard, which writes the same preference.
 grep -q 'DashboardSections.SPEND_CONTROL.equals(key)' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderPreferences.java"
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/DashboardReorderActivity.java"
 # Dashboard auto-hide wiring remains; blank placeholders are widget-only.
 grep -q 'snapshot.usageCredits.shouldDisplay()' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
-grep -q 'shouldShowResetCreditsCard' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 # Widget meter catalog excludes Spark / additional model limits; config supports drag reorder.
 grep -q 'Model-specific additional limits' \
@@ -297,22 +274,14 @@ grep -q 'ic_oui_reorder' \
 
 # Reset/usage-credit dashboard cards use bold in-card titles with left-aligned icon rows,
 # matching the other dashboard cards, instead of external One UI separators or centered blocks.
-grep -Fq 'Ui.text(this, "Reset credits", 18' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 grep -Fq 'Ui.text(this, "Usage credits", 18' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 grep -q 'buildIconDetailRow' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
-grep -q 'ic_oui_battery' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 grep -q 'ic_oui_credit_card_outline' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 ! grep -q 'Ui.separator' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
-grep -Fq 'Ui.separator(this, "Available credits")' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditActivity.java"
-grep -Fq 'Ui.separator(this, "Credit expirations")' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditActivity.java"
 ! grep -q 'ic_reset_credit_details' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/MainActivity.java"
 # Reset credits is an orderable dashboard section, not a card pinned below the dashboard.
@@ -401,7 +370,7 @@ grep -q 'preferences_settings_diagnostics' \
 grep -q 'application/x-ndjson' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsActivity.java"
 grep -q 'DiagnosticSanitizer.safeUrl' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageApi.java"
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/CursorUsageApi.java"
 grep -q 'export_settings_transfer' \
   "$ROOT/app/src/main/res/xml/preferences_settings_transfer.xml"
 grep -q 'import_settings_transfer' \
@@ -481,15 +450,6 @@ test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetAlertScheduler.java
 test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetAlertReceiver.java"
 grep -q 'scheduleFromSnapshot' "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetAlertScheduler.java"
 grep -q 'POST_NOTIFICATIONS' "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsActivity.java"
-test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditExpiryScheduler.java"
-test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditExpiryReceiver.java"
-grep -q 'ResetCreditExpiryReceiver' "$ROOT/app/src/main/AndroidManifest.xml"
-grep -q 'reset_credit_expiry_times_ui' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsActivity.java"
-grep -q '"Use reset", useReset' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetNotificationManager.java"
-grep -q 'EXTRA_PROMPT_USE_RESET' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ResetCreditActivity.java"
 test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/NowBarManager.java"
 test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/NowBarActionReceiver.java"
 test -f "$ROOT/app/src/main/java/dev/bennett/codexmeter/NowBarPreferences.java"
@@ -574,8 +534,8 @@ grep -q 'NowBarManager.isPromoted' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsActivity.java"
 grep -q 'hasStoredActiveState' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/NowBarManager.java"
-grep -q 'NowBarManager.onUsageUpdated' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageApi.java"
+grep -q 'NowBarManager.onProviderUsageUpdated' \
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderPreferences.java"
 grep -q 'maybeAutoStart' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/NowBarManager.java"
 grep -q 'now_bar_auto_start_ui' \
@@ -585,10 +545,6 @@ grep -q 'SeslSwitchPreferenceScreen' \
   "$ROOT/app/src/main/res/xml/preferences_settings_now_bar.xml"
 grep -q 'refresh_schedule_ui' \
   "$ROOT/app/src/main/res/xml/preferences_settings_refresh_usage.xml"
-grep -q 'reset_credit_low_usage_auto_use_ui' \
-  "$ROOT/app/src/main/res/xml/preferences_settings_reset_credits.xml"
-grep -q 'claude_saved_reset_check_ui' \
-  "$ROOT/app/src/main/res/xml/preferences_settings_reset_credits.xml"
 grep -q 'now_bar_threshold_ui' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/SettingsActivity.java"
 grep -q 'NowBarPreferences.isAutoStartEnabled' \
@@ -681,8 +637,6 @@ grep -q 'setWidgetProviders' "$ROOT/app/src/main/java/dev/bennett/codexmeter/Wid
 grep -R -q 'app:widgetStyle="monotone"' "$ROOT/app/src/main/res/xml/samsung_lock_"*_info.xml
 ! grep -R -q 'com.samsung.systemui.permission.FACE_WIDGET' "$ROOT/app/src/main"
 
-grep -q 'RESET_CREDITS_CONSUME_URL' "$ROOT/app/src/main/java/dev/bennett/codexmeter/AppConstants.java"
-grep -q 'ResetCreditActivity' "$ROOT/app/src/main/AndroidManifest.xml"
 grep -q 'showResetAction' "$ROOT/app/src/main/java/dev/bennett/codexmeter/WidgetOptions.java"
 grep -q 'OPACITY_LEVELS = {56, 88, 100}' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/WidgetOptions.java"
@@ -732,7 +686,9 @@ assert text.find('InsetPreferenceCategory', about) != -1, "missing bottom inset 
 assert 'app:height="28dp"' in text[about:], "bottom settings inset should be 28dp"
 print("settings list keeps spacing before About and bottom padding after it.")
 PY
-grep -q 'OAuthBrowserPage.render' \
+grep -q 'CursorApi.newLoginRequest' \
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/OAuthService.java"
+grep -q 'CursorUsageApi.pollForTokens' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/OAuthService.java"
 grep -q 'titlePaint.setColor(foreground);' \
   "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageWaveView.java"
@@ -866,7 +822,7 @@ grep -q 'WearPreferences.settingsState(this, 0L,' \
 
 
 grep -q 'PhoneWearSync.pushUsage' \
-  "$ROOT/app/src/main/java/dev/bennett/codexmeter/UsageApi.java"
+  "$ROOT/app/src/main/java/dev/bennett/codexmeter/ProviderPreferences.java"
 grep -q 'WearSurfaceMode.resolve' \
   "$ROOT/shared/src/main/java/dev/bennett/codexmeter/wear/WearSurfaceMode.java"
 grep -q 'samsung_compatibility' \

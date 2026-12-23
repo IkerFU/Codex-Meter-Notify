@@ -28,4 +28,14 @@
             android:title="App design" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Display">
+        <ListPreference
+            android:entries="@array/usage_display_entries"
+            android:entryValues="@array/usage_display_values"
+            android:key="usage_display_ui"
+            android:persistent="false"
+            android:summary="Show percent used or percent left on cards and widgets"
+            android:title="Usage numbers" />
+    </PreferenceCategory>
+
 </PreferenceScreen>

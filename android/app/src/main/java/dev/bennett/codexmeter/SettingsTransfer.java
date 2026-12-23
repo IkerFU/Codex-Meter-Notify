@@ -11,7 +11,7 @@ import org.json.JSONObject;
  * Portable Codex Meter transfer document. Pure JSON — no Android APIs — so the
  * format can be round-tripped in {@link ParserSelfTest}.
  *
- * <p>Authentication sections contain usable ChatGPT OAuth tokens and must never
+ * <p>Authentication sections contain usable Cursor OAuth tokens and must never
  * be shared. The document always embeds {@link #SECURITY_WARNING} when auth is
  * present so a casual file open still surfaces the risk.
  */
@@ -25,8 +25,8 @@ public final class SettingsTransfer {
     public static final String SECTION_AUTHENTICATION = "authentication";
 
     public static final String SECURITY_WARNING =
-            "IMPORTANT: This file contains ChatGPT authentication tokens. "
-                    + "Anyone with this file can access your ChatGPT account. "
+            "IMPORTANT: This file contains Cursor authentication tokens. "
+                    + "Anyone with this file can access your Cursor account. "
                     + "Do not share it, upload it, or send it to anyone. "
                     + "Keep it only on devices you trust.";
 
@@ -230,8 +230,8 @@ public final class SettingsTransfer {
             throw new IllegalArgumentException(
                     "reset_credit_expiry_lead_times contains a non-numeric entry.");
         }
-        if (value < ResetCreditExpiryReminder.MIN_LEAD_TIME_MS
-                || value > ResetCreditExpiryReminder.MAX_LEAD_TIME_MS) {
+        if (value < 60L * 60L * 1000L
+                || value > 7L * 24L * 60L * 60L * 1000L) {
             throw new IllegalArgumentException(
                     "reset_credit_expiry_lead_times contains an out-of-range entry.");
         }
@@ -289,7 +289,7 @@ public final class SettingsTransfer {
             return "Display mode, percentage mode, and auto-start";
         }
         if (SECTION_AUTHENTICATION.equals(section)) {
-            return "ChatGPT sign-in tokens (sensitive)";
+            return "Cursor sign-in tokens (sensitive)";
         }
         return "";
     }

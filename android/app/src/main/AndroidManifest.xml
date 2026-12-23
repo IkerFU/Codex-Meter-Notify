@@ -81,20 +81,12 @@
             android:name="dev.bennett.codexmeter.ProvidersActivity"
             android:exported="false"/>
         <activity
-            android:name="dev.bennett.codexmeter.AddAccountActivity"
-            android:exported="false"/>
-        <activity
             android:name="dev.bennett.codexmeter.SignInActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
         <activity
             android:name="dev.bennett.codexmeter.AboutActivity"
             android:exported="false"/>
-        <activity
-            android:name="dev.bennett.codexmeter.ResetCreditActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"/>
         <activity
             android:theme="@style/AppTheme"
             android:name="dev.bennett.codexmeter.WidgetConfigActivity"
@@ -280,15 +272,6 @@
             android:exported="false"/>
         <receiver
             android:name="dev.bennett.codexmeter.UpdateInstallReceiver"
-            android:exported="false"/>
-        <receiver
-            android:name="dev.bennett.codexmeter.ResetCreditExpiryReceiver"
-            android:exported="false"/>
-        <receiver
-            android:name="dev.bennett.codexmeter.ResetCreditExpiryApplyReceiver"
-            android:exported="false"/>
-        <receiver
-            android:name="dev.bennett.codexmeter.ClaudeResetExpiryReceiver"
             android:exported="false"/>
         <receiver
             android:name="dev.bennett.codexmeter.NowBarActionReceiver"

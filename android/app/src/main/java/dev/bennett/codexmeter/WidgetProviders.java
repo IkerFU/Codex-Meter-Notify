@@ -153,20 +153,7 @@ public final class WidgetProviders {
 
     /** Six-letter tag for lock-screen labels, where space is tight. */
     public static String shortTag(UsageProvider provider) {
-        switch (provider) {
-            case CLAUDE_CODE:
-                return "CLAUDE";
-            case CURSOR:
-                return "CURSOR";
-            case CODEX:
-                return "CODEX";
-            default:
-                // Any other provider: first word of its name, capped at six letters.
-                String name = provider.displayName == null ? provider.name()
-                        : provider.displayName.trim().split("[\\s/]+")[0];
-                name = name.toUpperCase(Locale.ROOT);
-                return name.length() > 6 ? name.substring(0, 6) : name;
-        }
+        return "CURSOR";
     }
 
     /** "Codex", "Codex + Claude Code", "Codex + 2 more". */

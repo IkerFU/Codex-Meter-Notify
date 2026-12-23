@@ -30,7 +30,7 @@ public final class WearPreferences {
     private static final String KEY_PROVIDERS_JSON = "providers_json";
     private static final String KEY_LAST_APPLIED_PROVIDERS_AT = "last_applied_providers_at";
     private static final String KEY_WATCH_PROVIDER = "watch_provider";
-    static final String CODEX_ID = "codex";
+    static final String CODEX_ID = "cursor";
     private static final String KEY_PHONE_VERSION = "phone_version";
     private static final String KEY_REFRESH_IN_PROGRESS = "refresh_in_progress";
     private static final String KEY_REFRESH_MINUTES = "refresh_minutes";
@@ -109,7 +109,7 @@ public final class WearPreferences {
 
     public static String selectedProviderName(Context context) {
         WearProvidersState.Entry selected = selectedProvider(context);
-        return selected == null ? "Codex" : selected.displayName;
+        return selected == null ? "Cursor" : selected.displayName;
     }
 
     /** Makes the watch follow {@code providerId} until it is picked again or disappears. */

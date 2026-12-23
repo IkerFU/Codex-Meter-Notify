@@ -197,9 +197,9 @@ public final class WidgetRenderer {
         applyRootAndHeader(context, remoteViews, i, widgetOptions, zChooseDark, widgetStateFrom);
         remoteViews.setTextViewText(R.id.widget_title, cursorWidget ? "Grok Build"
                 : multi ? "USAGE"
-                : provider == UsageProvider.CODEX ? context.getString(R.string.widget_title)
+                : provider == UsageProvider.CURSOR ? context.getString(R.string.widget_title)
                 : provider.accountName.toUpperCase(java.util.Locale.ROOT));
-        if (provider != UsageProvider.CODEX) {
+        if (provider != UsageProvider.CURSOR) {
             applyProviderOpenIntent(context, remoteViews, i, provider);
         }
         if (cursorLarge || cursorCompact) {
@@ -220,12 +220,7 @@ public final class WidgetRenderer {
             renderBars(context, remoteViews, widgetOptions, zChooseDark, widgetStateFrom, bundle, slots);
         }
         applySlotVisibility(remoteViews, str, slots);
-        if (provider == UsageProvider.CODEX && !multi) {
-            applyResetCreditRow(context, remoteViews, i, widgetOptions, zChooseDark, str);
-        } else {
-            // Reset credits are a Codex feature.
-            remoteViews.setViewVisibility(R.id.reset_credit_row, View.GONE);
-        }
+        remoteViews.setViewVisibility(R.id.reset_credit_row, View.GONE);
         return remoteViews;
     }
 
@@ -356,7 +351,7 @@ public final class WidgetRenderer {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         } else if (WidgetOptions.TAP_USE_RESET.equals(tapAction)) {
             rootAction = PendingIntent.getActivity(context, 74000 + i,
-                    new Intent(context, (Class<?>) ResetCreditActivity.class)
+                    new Intent(context, (Class<?>) MainActivity.class)
                             .setAction("dev.bennett.codexmeter.action.WIDGET_RESET")
                             .setData(widgetUri(i, "root-reset"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -379,7 +374,7 @@ public final class WidgetRenderer {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         remoteViews.setOnClickPendingIntent(R.id.reset_credit_button,
                 PendingIntent.getActivity(context, 76000 + i,
-                        new Intent(context, (Class<?>) ResetCreditActivity.class)
+                        new Intent(context, (Class<?>) MainActivity.class)
                                 .setAction("dev.bennett.codexmeter.action.WIDGET_RESET")
                                 .setData(widgetUri(i, "reset"))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
@@ -518,7 +513,7 @@ public final class WidgetRenderer {
         int iFaintColor = faintColor(z);
         int iAccentColor = WidgetGraphics.accentColor(context, widgetOptions.accent, z);
         int iTrackColor = WidgetGraphics.trackColor(z);
-        String str = WidgetOptions.DISPLAY_USED;
+        String str = UsageDisplay.suffix(AppPreferences.getUsageDisplayMode(context));
         if (i == GRAPHIC_MAX) {
             f = 1.36f;
         } else {
@@ -621,13 +616,13 @@ public final class WidgetRenderer {
         remoteViews.setViewVisibility(R.id.widget_title, View.VISIBLE);
         long now = System.currentTimeMillis();
         long fetched = snapshot == null ? 0L : snapshot.fetchedAtMillis;
-        bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_BOT,
+        bindCursorMeter(context, remoteViews, snapshot, CursorWidgetMeters.GROK_BOT,
                 R.id.cursor_grok_bot_value, R.id.cursor_grok_bot_progress,
                 R.id.cursor_grok_bot_reset, fetched, now, text, muted, track, compact);
-        bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.GROK_MODELS,
+        bindCursorMeter(context, remoteViews, snapshot, CursorWidgetMeters.GROK_MODELS,
                 R.id.cursor_grok_models_value, R.id.cursor_grok_models_progress,
                 R.id.cursor_grok_models_reset, fetched, now, text, muted, track, compact);
-        bindCursorMeter(remoteViews, snapshot, CursorWidgetMeters.OTHER_MODELS,
+        bindCursorMeter(context, remoteViews, snapshot, CursorWidgetMeters.OTHER_MODELS,
                 R.id.cursor_other_models_value, R.id.cursor_other_models_progress,
                 R.id.cursor_other_models_reset, fetched, now, text, muted, track, compact);
         UsageLimit onDemand = CursorUsageAlerts.onDemandLimit(snapshot);
@@ -651,16 +646,20 @@ public final class WidgetRenderer {
         CursorAlertNotifier.evaluateCached(context);
     }
 
-    private static void bindCursorMeter(RemoteViews remoteViews, UsageSnapshot snapshot, String id,
+    private static void bindCursorMeter(Context context, RemoteViews remoteViews,
+            UsageSnapshot snapshot, String id,
             int valueId, int progressId, int resetId, long fetchedAt, long now, int text,
             int muted, int track, boolean compact) {
+        String mode = AppPreferences.getUsageDisplayMode(context);
         int used = CursorWidgetMeters.usedPercent(snapshot, id);
-        remoteViews.setTextViewText(valueId, used < 0 ? "—%"
-                : compact ? used + "%" : used + "% used");
+        int shown = used < 0 ? -1
+                : (UsageDisplay.remainingMode(mode) ? Math.max(0, 100 - used) : used);
+        remoteViews.setTextViewText(valueId, shown < 0 ? "—%"
+                : compact ? shown + "%" : shown + "% " + UsageDisplay.suffix(mode));
         remoteViews.setTextColor(valueId, text);
-        int accent = used < 0 ? 0xFF34C759 : CursorSpendText.usedColorInt(used);
+        int accent = shown < 0 ? 0xFF34C759 : CursorSpendText.displayColorInt(shown, mode);
         applyProgressColors(remoteViews, progressId, accent, track);
-        remoteViews.setProgressBar(progressId, 100, Math.max(0, used), false);
+        remoteViews.setProgressBar(progressId, 100, Math.max(0, shown), false);
         UsageLimit limit = CursorWidgetMeters.find(snapshot, id);
         String reset = limit == null ? ""
                 : compact
@@ -773,14 +772,10 @@ public final class WidgetRenderer {
         int capacity = WidgetMeters.slotCapacity(visualStyle, height);
         List<String> available = new ArrayList<>(WidgetMeters.availableKeys(snapshot));
         boolean noShortWindow = false;
-        if (provider != UsageProvider.CODEX) {
-            available.remove(WidgetMeters.RESET_CREDITS);
-            // Plans without a 5-hour limit (Claude Ultra, Cursor) show the long window instead
-            // of an empty 5-hour meter.
-            noShortWindow = snapshot != null && snapshot.fiveHour == null
-                    && snapshot.longWindow() != null;
-            if (noShortWindow) available.remove(WidgetMeters.FIVE_HOUR);
-        }
+        available.remove(WidgetMeters.RESET_CREDITS);
+        noShortWindow = snapshot != null && snapshot.fiveHour == null
+                && snapshot.longWindow() != null;
+        if (noShortWindow) available.remove(WidgetMeters.FIVE_HOUR);
         List<String> resolvedVisible = new ArrayList<>(
                 WidgetMeters.resolveVisibleForWidget(options.effectiveVisibleMeters(),
                         available, options.metricMode));
@@ -789,12 +784,10 @@ public final class WidgetRenderer {
             resolvedVisible.add(0, WidgetMeters.WEEKLY);
         }
         List<String> visible = WidgetMeters.cap(resolvedVisible, capacity);
-        ResetCreditsSnapshot credits = provider == UsageProvider.CODEX
-                ? AppPreferences.loadResetCredits(context) : null;
-        int resetCount = credits == null ? 0 : credits.availableCount;
+        int resetCount = 0;
         ArrayList<MeterSlot> slots = new ArrayList<>();
         for (String key : visible) {
-            MeterSlot slot = buildSlot(key, snapshot, state, options, resetCount);
+            MeterSlot slot = buildSlot(context, key, snapshot, state, options, resetCount);
             if (slot == null) {
                 // Keep the reserved slot so a toggled-on meter never collapses away.
                 slot = blankSlot(key, snapshot);
@@ -823,7 +816,7 @@ public final class WidgetRenderer {
                     snapshot != null && snapshot.fiveHour != null,
                     snapshot != null && snapshot.longWindow() != null, perProvider);
             for (String key : keys) {
-                MeterSlot slot = buildSlot(key, snapshot, state, options, 0);
+                MeterSlot slot = buildSlot(context, key, snapshot, state, options, 0);
                 if (slot == null) slot = blankSlot(key, snapshot);
                 String value = perProvider > 1
                         ? WidgetMeters.shortLabel(key, snapshot) + "  " + slot.valueText
@@ -850,9 +843,9 @@ public final class WidgetRenderer {
         return new MeterSlot(key, label, icon, -1, "—", "—", 100, true);
     }
 
-    private static MeterSlot buildSlot(String key, UsageSnapshot snapshot, WidgetState state,
-            WidgetOptions options, int resetCount) {
-        boolean used = true;
+    private static MeterSlot buildSlot(Context context, String key, UsageSnapshot snapshot,
+            WidgetState state, WidgetOptions options, int resetCount) {
+        boolean used = !UsageDisplay.remainingMode(AppPreferences.getUsageDisplayMode(context));
         if (WidgetMeters.FIVE_HOUR.equals(key)) {
             return usageSlot(key, "5h", R.drawable.ic_oui_time, state.primaryValue,
                     dialValue(state.primaryValue, options.showPercentSymbol),
@@ -917,39 +910,7 @@ public final class WidgetRenderer {
     }
 
     private static void applyResetCreditRow(Context context, RemoteViews remoteViews, int i, WidgetOptions widgetOptions, boolean z, String str) {
-        String str2;
-        boolean zEquals = STYLE_MICRO.equals(str) || STYLE_BATTERY_LIST.equals(str);
-        boolean z2 = widgetOptions.showResetCredits || widgetOptions.showResetAction;
-        if (zEquals || !z2) {
-            remoteViews.setViewVisibility(R.id.reset_credit_row, View.GONE);
-            return;
-        }
-        ResetCreditsSnapshot resetCreditsSnapshotLoadResetCredits = AppPreferences.loadResetCredits(context);
-        int i2 = resetCreditsSnapshotLoadResetCredits == null ? GRAPHIC_STANDARD : resetCreditsSnapshotLoadResetCredits.availableCount;
-        long jCurrentTimeMillis = System.currentTimeMillis();
-        long jNextExpiryMillis = resetCreditsSnapshotLoadResetCredits == null ? 0L : resetCreditsSnapshotLoadResetCredits.nextExpiryMillis(jCurrentTimeMillis);
-        boolean z3 = widgetOptions.showResetCredits;
-        boolean z4 = widgetOptions.showResetAction && i2 > 0 && SecureTokenStore.isSignedIn(context);
-        if (!z3 && !z4) {
-            remoteViews.setViewVisibility(R.id.reset_credit_row, View.GONE);
-            return;
-        }
-        remoteViews.setViewVisibility(R.id.reset_credit_row, View.VISIBLE);
-        remoteViews.setViewVisibility(R.id.reset_credit_info, z3 ? View.VISIBLE : View.GONE);
-        remoteViews.setViewVisibility(R.id.reset_credit_button, z4 ? View.VISIBLE : View.GONE);
-        if (i2 <= 0) {
-            str2 = "No reset credits";
-        } else if (jNextExpiryMillis > 0) {
-            str2 = i2 + " reset" + (i2 == GRAPHIC_LARGE ? "" : "s") + " · expires " + UsageFormat.relative(jNextExpiryMillis, jCurrentTimeMillis);
-        } else {
-            str2 = i2 + " reset" + (i2 == GRAPHIC_LARGE ? "" : "s") + " available";
-        }
-        remoteViews.setTextViewText(R.id.reset_credit_info, str2);
-        remoteViews.setTextColor(R.id.reset_credit_info, mutedColor(z));
-        remoteViews.setTextViewText(R.id.reset_credit_button, i2 > GRAPHIC_LARGE ? "Use reset (" + i2 + ")" : "Use reset");
-        remoteViews.setTextColor(R.id.reset_credit_button, WidgetGraphics.mainTextColor(z));
-        remoteViews.setInt(R.id.reset_credit_button, "setBackgroundResource", z ? R.drawable.widget_action_dark : R.drawable.widget_action_light);
-        remoteViews.setContentDescription(R.id.reset_credit_button, "Use one Codex reset credit. " + str2);
+        remoteViews.setViewVisibility(R.id.reset_credit_row, View.GONE);
     }
 
     private static int progressResource(String str, boolean z) {
@@ -1150,7 +1111,7 @@ public final class WidgetRenderer {
         }
 
         static WidgetState from(Context context, WidgetOptions widgetOptions) {
-            return from(context, widgetOptions, UsageProvider.CODEX);
+            return from(context, widgetOptions, UsageProvider.CURSOR);
         }
 
         static WidgetState from(Context context, WidgetOptions widgetOptions,
@@ -1171,7 +1132,7 @@ public final class WidgetRenderer {
                 }
                 return new WidgetState("", -1, -1, "Loading…", "—", "…", "—", lastError, "", lastError, "", lastError, "Waiting for the first update", "—", 0);
             }
-            boolean zEquals = true;
+            boolean zEquals = !UsageDisplay.remainingMode(AppPreferences.getUsageDisplayMode(context));
             // The secondary slot follows the account's long-cadence window: weekly on paid
             // plans, monthly on the free tier.
             UsageWindow longWindow = usageSnapshotLoadSnapshot.longWindow();
@@ -1179,17 +1140,18 @@ public final class WidgetRenderer {
                     ? "Month" : "Week";
             int iValue = value(usageSnapshotLoadSnapshot.fiveHour, zEquals);
             int iValue2 = value(longWindow, zEquals);
-            String strPercent = UsageFormat.percent(usageSnapshotLoadSnapshot.fiveHour, widgetOptions.displayMode, false);
-            String strPercent2 = UsageFormat.percent(longWindow, widgetOptions.displayMode, false);
-            String strPercent3 = UsageFormat.percent(usageSnapshotLoadSnapshot.fiveHour, widgetOptions.displayMode, true);
-            String strPercent4 = UsageFormat.percent(longWindow, widgetOptions.displayMode, true);
+            String displayMode = AppPreferences.getUsageDisplayMode(context);
+            String strPercent = UsageFormat.percent(usageSnapshotLoadSnapshot.fiveHour, displayMode, false);
+            String strPercent2 = UsageFormat.percent(longWindow, displayMode, false);
+            String strPercent3 = UsageFormat.percent(usageSnapshotLoadSnapshot.fiveHour, displayMode, true);
+            String strPercent4 = UsageFormat.percent(longWindow, displayMode, true);
             String strReset = UsageFormat.reset(context, usageSnapshotLoadSnapshot.fiveHour,
                     widgetOptions.resetMode, usageSnapshotLoadSnapshot.fetchedAtMillis,
                     jCurrentTimeMillis);
             String strReset2 = UsageFormat.reset(context, longWindow,
                     widgetOptions.resetMode, usageSnapshotLoadSnapshot.fetchedAtMillis,
                     jCurrentTimeMillis);
-            if (provider != UsageProvider.CODEX && usageSnapshotLoadSnapshot.fiveHour == null
+            if (provider != UsageProvider.CURSOR && usageSnapshotLoadSnapshot.fiveHour == null
                     && longWindow != null) {
                 // A plan without a 5-hour limit (Claude Ultra) says so instead of "Unavailable".
                 strPercent = "No limit";
@@ -1210,7 +1172,7 @@ public final class WidgetRenderer {
             String strUpdated = UsageFormat.updated(usageSnapshotLoadSnapshot.fetchedAtMillis, jCurrentTimeMillis);
             String str2 = jCurrentTimeMillis - usageSnapshotLoadSnapshot.fetchedAtMillis > TimeUnit.HOURS.toMillis(6L) ? strUpdated + " · cached" : strUpdated;
             // Codex stores raw plan ids; other providers store the display label directly.
-            String strPlanLabel = provider == UsageProvider.CODEX
+            String strPlanLabel = provider == UsageProvider.CURSOR
                     ? UsageFormat.planLabel(usageSnapshotLoadSnapshot.planType)
                     : usageSnapshotLoadSnapshot.planType;
             if (!ProviderPreferences.getLastError(context, provider).isEmpty() && jCurrentTimeMillis - usageSnapshotLoadSnapshot.fetchedAtMillis > TimeUnit.MINUTES.toMillis(20L)) {

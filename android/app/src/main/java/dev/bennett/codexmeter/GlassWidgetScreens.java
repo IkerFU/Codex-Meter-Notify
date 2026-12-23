@@ -448,7 +448,7 @@ final class GlassWidgetScreens {
         };
 
         private UsageSnapshot meterSnapshot(Context c) {
-            if (providers.size() == 1 && providers.get(0) != UsageProvider.CODEX) {
+            if (providers.size() == 1 && providers.get(0) != UsageProvider.CURSOR) {
                 return ProviderPreferences.loadSnapshot(c, providers.get(0));
             }
             return AppPreferences.loadSnapshot(c);
@@ -461,7 +461,7 @@ final class GlassWidgetScreens {
             if (!cursorOnly) {
                 available.removeIf(WidgetMeters::isLimitKey);
             }
-            if (providers.size() == 1 && providers.get(0) != UsageProvider.CODEX) {
+            if (providers.size() == 1 && providers.get(0) != UsageProvider.CURSOR) {
                 available.remove(WidgetMeters.RESET_CREDITS);
                 if (snapshot == null || snapshot.fiveHour == null) {
                     available.remove(WidgetMeters.FIVE_HOUR);

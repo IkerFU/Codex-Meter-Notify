@@ -28,121 +28,19 @@ final class GlassCards {
             d.cards.add(signIn(activity, provider));
             return d;
         }
-        UsageSnapshot snapshot = provider == UsageProvider.CODEX
-                ? AppPreferences.loadSnapshot(activity)
-                : ProviderPreferences.loadSnapshot(activity, provider);
+        UsageSnapshot snapshot = ProviderPreferences.loadSnapshot(activity, UsageProvider.CURSOR);
         long now = System.currentTimeMillis();
         if (snapshot != null) {
             d.subtitle = UsageFormat.updated(snapshot.fetchedAtMillis, now);
         }
-        String error = provider == UsageProvider.CODEX ? "" : ProviderPreferences.getLastError(activity, provider);
-        if (ClaudeUsageApi.SIGN_IN_AGAIN_MESSAGE.equals(error)) {
-            // The saved sign-in was rejected: offer to sign in again over it (history is kept).
-            Card again = new Card(Card.Kind.UPDATE);
-            again.title = provider.displayName + " sign-in expired";
-            again.summary = error;
-            again.warning = true;
-            again.button = "Sign in with " + provider.vendorName + " again";
-            again.onPress = () -> activity.launchSignIn(provider);
-            d.cards.add(again);
-        } else if (error != null && !error.isEmpty()) {
+        String error = ProviderPreferences.getLastError(activity, UsageProvider.CURSOR);
+        if (error != null && !error.isEmpty()) {
             Card e = new Card(Card.Kind.ERROR);
             e.title = error;
             d.cards.add(e);
         }
-        if (provider == UsageProvider.CODEX) {
-            codex(activity, snapshot, now, d.cards);
-        } else {
-            other(activity, provider, snapshot, now, d.cards);
-        }
+        other(activity, UsageProvider.CURSOR, snapshot, now, d.cards);
         return d;
-    }
-
-    private static void codex(MainActivity a, UsageSnapshot snapshot, long now, List<Card> out) {
-        Map<String, List<UsageLimit>> limitsByKey = new LinkedHashMap<>();
-        List<String> available = new ArrayList<>();
-        if (snapshot != null) {
-            for (UsageLimit limit : snapshot.additionalLimits) {
-                String key = DashboardSections.limitKey(limit);
-                List<UsageLimit> group = limitsByKey.get(key);
-                if (group == null) {
-                    group = new ArrayList<>();
-                    limitsByKey.put(key, group);
-                }
-                group.add(limit);
-            }
-            if (AppPreferences.showDashboardFiveHour(a) && snapshot.fiveHour != null) {
-                available.add(DashboardSections.FIVE_HOUR);
-            }
-            if (AppPreferences.showDashboardWeekly(a) && snapshot.weekly != null) {
-                available.add(DashboardSections.WEEKLY);
-            }
-            if (AppPreferences.showDashboardMonthly(a) && snapshot.monthly != null) {
-                available.add(DashboardSections.MONTHLY);
-            }
-            if (AppPreferences.showDashboardSpendControl(a) && snapshot.spendControl != null) {
-                available.add(DashboardSections.SPEND_CONTROL);
-            }
-            if (AppPreferences.showDashboardAdditionalLimits(a)) {
-                for (String key : limitsByKey.keySet()) {
-                    if (!AppPreferences.isDashboardSectionHidden(a, key)) {
-                        available.add(key);
-                    }
-                }
-            }
-            if (AppPreferences.showDashboardUsageCredits(a) && snapshot.usageCredits != null
-                    && snapshot.usageCredits.shouldDisplay()) {
-                available.add(DashboardSections.USAGE_CREDITS);
-            }
-            if (AppPreferences.showDashboardUsageHistory(a) && snapshot.fetchedAtMillis > 0L
-                    && (snapshot.fiveHour != null || snapshot.weekly != null || snapshot.monthly != null)) {
-                available.add(DashboardSections.USAGE_HISTORY);
-            }
-        }
-        if (AppPreferences.showDashboardResetCredits(a) && a.shouldShowResetCreditsCard(snapshot)) {
-            available.add(DashboardSections.RESET_CREDITS);
-        }
-        for (String key : DashboardSections.resolveOrder(AppPreferences.getDashboardOrder(a), available)) {
-            if (DashboardSections.FIVE_HOUR.equals(key)) {
-                out.add(meter(a, UsageProvider.CODEX, "5-hour", null, snapshot, snapshot.fiveHour, now));
-            } else if (DashboardSections.WEEKLY.equals(key)) {
-                out.add(meter(a, UsageProvider.CODEX, "Weekly", null, snapshot, snapshot.weekly, now));
-            } else if (DashboardSections.MONTHLY.equals(key)) {
-                out.add(meter(a, UsageProvider.CODEX, "Monthly", null, snapshot, snapshot.monthly, now));
-            } else if (DashboardSections.SPEND_CONTROL.equals(key)) {
-                out.add(spendControl(a, snapshot, now));
-            } else if (DashboardSections.USAGE_CREDITS.equals(key)) {
-                out.add(credits(MainActivity.usageCreditBalance(snapshot.usageCredits),
-                        MainActivity.usageCreditsSummary(snapshot.usageCredits), "Usage credits"));
-            } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
-                out.add(history(a, UsageProvider.CODEX, snapshot));
-            } else if (DashboardSections.RESET_CREDITS.equals(key)) {
-                out.add(resetCredits(a, UsageProvider.CODEX, now));
-            } else {
-                List<UsageLimit> group = limitsByKey.get(key);
-                if (group == null) {
-                    continue;
-                }
-                for (UsageLimit limit : group) {
-                    if (limit.primary != null) {
-                        out.add(meter(a, UsageProvider.CODEX, MainActivity.limitTitle(limit) + " · "
-                                + MainActivity.cadenceLabel(limit.primary), limit, snapshot,
-                                limit.primary, now));
-                    }
-                    if (limit.secondary != null) {
-                        out.add(meter(a, UsageProvider.CODEX, MainActivity.limitTitle(limit) + " · "
-                                + MainActivity.cadenceLabel(limit.secondary), limit, snapshot,
-                                limit.secondary, now));
-                    }
-                }
-            }
-        }
-        if (out.isEmpty()) {
-            Card empty = new Card(Card.Kind.MESSAGE);
-            empty.title = "No dashboard items are available. Refresh usage, or choose items in "
-                    + "Settings, Refresh & dashboard, Edit dashboard.";
-            out.add(empty);
-        }
     }
 
     private static void other(MainActivity a, UsageProvider target, UsageSnapshot snapshot, long now,
@@ -155,11 +53,6 @@ final class GlassCards {
             }
             List<String> available = new ArrayList<>();
             List<String> sections = new ArrayList<>(DashboardSections.providerSections(snapshot, null));
-            ClaudeSavedResets savedResets = target == UsageProvider.CLAUDE_CODE
-                    ? ProviderPreferences.loadSavedResets(a, target) : null;
-            if (savedResets != null && savedResets.shouldDisplay(now)) {
-                sections.add(DashboardSections.RESET_CREDITS);
-            }
             for (String key : sections) {
                 if (DashboardSections.USAGE_HISTORY.equals(key)
                         && (snapshot.fetchedAtMillis <= 0L || (snapshot.fiveHour == null
@@ -173,11 +66,6 @@ final class GlassCards {
             anyUsage = snapshot.fiveHour != null || snapshot.weekly != null
                     || snapshot.monthly != null || !snapshot.additionalLimits.isEmpty()
                     || (snapshot.usageCredits != null && snapshot.usageCredits.shouldDisplay());
-            if (target == UsageProvider.CLAUDE_CODE && snapshot.fiveHour == null && snapshot.weekly != null) {
-                Card note = new Card(Card.Kind.MESSAGE);
-                note.title = ClaudeUsageParser.NO_SESSION_LIMIT_NOTE;
-                out.add(note);
-            }
             for (String key : DashboardSections.resolveOrder(
                     ProviderPreferences.getDashboardOrder(a, target), available)) {
                 if (DashboardSections.FIVE_HOUR.equals(key)) {
@@ -191,8 +79,6 @@ final class GlassCards {
                             ? "Included usage" : "Monthly", null, snapshot, snapshot.monthly, now));
                 } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
                     out.add(history(a, target, snapshot));
-                } else if (DashboardSections.RESET_CREDITS.equals(key)) {
-                    out.add(resetCredits(a, target, now));
                 } else {
                     UsageLimit limit = limitsByKey.get(key);
                     if (limit == null) {
@@ -236,20 +122,24 @@ final class GlassCards {
             window = new UsageWindow(0, window.windowSeconds, 0L, 0L);
             detail = "Reset passed · refresh to update";
         }
-        int percent = UsageDisplay.usedPercent(window);
+        String mode = AppPreferences.getUsageDisplayMode(a);
+        int percent = UsageDisplay.percent(window, mode);
         c.title = CursorSpendText.title(label);
-        c.summary = CursorSpendText.amountLine(label,
+        if (c.title == null || c.title.isEmpty()) {
+            c.title = CursorSpendText.cardTitle(limit);
+        }
+        String spend = CursorSpendText.amountLine(label,
                 limit == null ? "" : limit.meteredFeature, EurRateStore.cached(a));
-        if (c.summary != null && c.summary.isEmpty()) c.summary = null;
-        c.value = percent + "% used";
+        if (spend.isEmpty() && CursorSpendText.isOnDemand(limit)) {
+            spend = CursorSpendText.amountLine(limit, EurRateStore.cached(a));
+        }
+        c.summary = spend.isEmpty() ? null : spend;
+        c.value = percent + "% " + UsageDisplay.suffix(mode);
         c.remaining = percent / 100.0;
         boolean daily = window.windowSeconds >= 86_400L;
         c.icon = daily ? "calendar" : "clock";
-        c.color = CursorSpendText.usedColor(percent, Ui.isDark(a));
-        String spend = CursorSpendText.isOnDemand(limit)
-                ? CursorSpendText.amountLine(limit, EurRateStore.cached(a)) : "";
-        c.detail = spend.isEmpty() ? detail
-                : (detail == null || detail.isEmpty() ? spend : spend + " · " + detail);
+        c.color = CursorSpendText.displayColor(percent, mode, Ui.isDark(a));
+        c.detail = detail;
         UsagePace.Assessment pace = UsagePacePreferences.assess(a, provider, snapshot, window, now);
         String estimate = UsageFormat.estimatedRemaining(pace);
         c.fast = pace != null && pace.accelerated;
@@ -276,10 +166,14 @@ final class GlassCards {
         Card c = new Card(Card.Kind.METER);
         c.title = "Monthly credit limit";
         int remaining = control.effectiveRemainingPercent();
-        c.remaining = Math.max(0, remaining) / 100.0;
-        c.value = remaining >= 0 ? remaining + "%" : UsageFormat.spendControlUsage(a, control);
+        String mode = AppPreferences.getUsageDisplayMode(a);
+        int shown = remaining < 0 ? remaining
+                : (UsageDisplay.remainingMode(mode) ? remaining : Math.max(0, 100 - remaining));
+        c.remaining = Math.max(0, shown) / 100.0;
+        c.value = shown >= 0 ? shown + "% " + UsageDisplay.suffix(mode)
+                : UsageFormat.spendControlUsage(a, control);
         c.icon = "creditcard";
-        c.color = "#34c759";
+        c.color = shown < 0 ? "#34c759" : CursorSpendText.displayColor(shown, mode, Ui.isDark(a));
         String footer = control.sourceLabel();
         if (control.showsResetCountdown()) {
             footer += " · " + UsageFormat.resetAt(a, control.effectiveResetAtMillis(snapshot.fetchedAtMillis),
@@ -301,27 +195,6 @@ final class GlassCards {
         c.summary = summary;
         c.icon = "creditcard";
         c.color = "#34c759";
-        return c;
-    }
-
-    private static Card resetCredits(MainActivity a, UsageProvider target, long now) {
-        boolean claude = target == UsageProvider.CLAUDE_CODE;
-        boolean signedIn = SecureTokenStore.isSignedIn(a, target);
-        ClaudeSavedResets saved = claude ? ProviderPreferences.loadSavedResets(a, target) : null;
-        ResetCreditsSnapshot credits = claude
-                ? (saved == null ? null : saved.toResetCreditsSnapshot(now))
-                : AppPreferences.loadResetCredits(a);
-        int available = credits == null ? 0 : credits.availableCount;
-        long nextExpiry = credits == null ? 0L : credits.nextExpiryMillis(now);
-        Card c = new Card(Card.Kind.LINK);
-        c.title = "Reset credits";
-        c.value = !signedIn ? null : available == 1 ? "1 available" : available + " available";
-        c.summary = a.resetCreditsSummary(signedIn, available, nextExpiry, now);
-        c.icon = "bolt";
-        c.color = "#ff9500";
-        if (signedIn) {
-            c.onPress = () -> a.startActivity(ResetCreditActivity.intent(a, target));
-        }
         return c;
     }
 
@@ -378,21 +251,11 @@ final class GlassCards {
         c.title = target.displayName;
         c.icon = "provider_" + target.id;
         c.color = "#1c1c1e";
-        if (target == UsageProvider.CODEX) {
-            c.summary = "See your Codex 5-hour and weekly limits, reset credits and usage credits. "
-                    + "Sign in with the ChatGPT account you use in Codex. Your tokens stay encrypted on this device.";
-            c.button = ProviderPreferences.isSignInPending(a, target) ? "Continue sign-in" : "Sign in with ChatGPT";
-        } else {
-            String limits = target == UsageProvider.CURSOR
-                    ? " usage and when it refreshes, plus Grok Bot weekly usage and any extra spend on top of your plan."
-                    : target == UsageProvider.CLAUDE_CODE
-                            ? " 5-hour and weekly limits, plus any model-only allocation your plan has."
-                            : ": " + ProviderCatalog.get(target).meters.toLowerCase(Locale.ROOT) + ".";
-            c.summary = "See your " + target.displayName + limits + " Sign in with the "
-                    + target.accountName + " account you use in " + target.displayName
-                    + ". Your tokens stay encrypted on this device.";
-            c.button = ProviderPreferences.isSignInPending(a, target) ? "Continue sign-in" : target.signInLabel();
-        }
+        c.summary = "See your Cursor usage and when it refreshes, plus Grok Bot weekly usage "
+                + "and any extra spend on top of your plan. Sign in with the Cursor account you "
+                + "use in Cursor. Your tokens stay encrypted on this device.";
+        c.button = ProviderPreferences.isSignInPending(a, target) ? "Continue sign-in"
+                : target.signInLabel();
         c.onPress = () -> a.startOrContinueSignIn(target);
         return c;
     }

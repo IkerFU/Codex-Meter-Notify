@@ -136,7 +136,7 @@ public final class NowBarManager {
     public static synchronized void onUsageUpdated(Context context, UsageSnapshot snapshot) {
         if (isPreview(context)) return;
         if (isAppSession(context)) {
-            onProviderUsageUpdated(context, UsageProvider.CODEX, snapshot);
+            onProviderUsageUpdated(context, UsageProvider.CURSOR, snapshot);
             return;
         }
         if (hasStoredActiveState(context)) {
@@ -230,7 +230,7 @@ public final class NowBarManager {
             return false;
         }
         DiagnosticLog.info(context, "app_session", "started", "provider", provider.id);
-        if (now - snapshot.fetchedAtMillis > ProviderUsageApi.STALE_AFTER_MILLIS) {
+        if (now - snapshot.fetchedAtMillis > CursorUsageApi.STALE_AFTER_MILLIS) {
             // Opening the app is a good moment to catch up on usage that moved since.
             RefreshScheduler.scheduleImmediate(context);
         }
@@ -274,7 +274,7 @@ public final class NowBarManager {
 
     /** The provider the monitor shows: Codex unless an app session picked another. */
     public static UsageProvider activeProvider(Context context) {
-        if (!START_APP.equals(sessionStartReason(context))) return UsageProvider.CODEX;
+        if (!START_APP.equals(sessionStartReason(context))) return UsageProvider.CURSOR;
         return UsageProvider.fromId(state(context).getString(KEY_APP_PROVIDER, null));
     }
 
@@ -571,7 +571,7 @@ public final class NowBarManager {
                 : NowBarPercentMode.resolveFocus(NowBarPercentMode.AUTO, fiveHour, weekly,
                         acceleratedTrigger);
         UsageWindow progressWindow = NowBarPercentMode.selectWindow(focus, fiveHour, weekly);
-        UsageProvider provider = preview ? UsageProvider.CODEX : activeProvider(context);
+        UsageProvider provider = preview ? UsageProvider.CURSOR : activeProvider(context);
         UsagePace.Assessment pace = UsagePacePreferences.assess(
                 context, provider, snapshot, progressWindow, now);
         boolean accelerated = !preview && pace.accelerated;
@@ -640,7 +640,7 @@ public final class NowBarManager {
             builder.addAction(new Notification.Action.Builder(
                     refreshActionIcon, "Refresh", refreshIntent).build());
         }
-        if (provider != UsageProvider.CODEX) {
+        if (provider != UsageProvider.CURSOR) {
             // Other providers show their own mark, flattened to a white bitmap.
             builder.setSmallIcon(providerMark(context, provider, Color.WHITE));
         }
@@ -736,7 +736,7 @@ public final class NowBarManager {
         // Chip sits on the accent fill → always-light Codex mark.
         // Expanded Now Bar: pick an explicit light/dark resource at post time. Night-qualified
         // drawables can resolve wrong inside Samsung SystemUI (separate process / config).
-        boolean codex = provider == UsageProvider.CODEX;
+        boolean codex = provider == UsageProvider.CURSOR;
         Icon chipIcon = codex
                 ? Icon.createWithResource(context, R.drawable.ic_codex_logo_on_accent)
                 : providerMark(context, provider, Color.WHITE);

@@ -36,7 +36,7 @@ final class GlassHistoryScreen extends GlassScreens.Screen {
     GlassModel.Page page() {
         Context c = activity();
         GlassModel.Page page = new GlassModel.Page(GlassScreens.PREFIX + "history:" + provider.id,
-                provider == UsageProvider.CODEX ? "Usage history" : provider.displayName + " history");
+                provider == UsageProvider.CURSOR ? "Usage history" : provider.displayName + " history");
         page.actions.add(new GlassModel.Action("Customize", "sliders", false, this::customize));
         UsageSnapshot snapshot = ProviderPreferences.loadSnapshot(c, provider);
         UsageHistory five = ProviderPreferences.loadUsageHistory(c, provider, UsageHistory.FIVE_HOUR);

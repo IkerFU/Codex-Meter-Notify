@@ -8,7 +8,7 @@ final class UsageHistoryRecorder {
     }
 
     static void record(Context context, UsageSnapshot snapshot) {
-        record(context, UsageProvider.CODEX, snapshot);
+        record(context, UsageProvider.CURSOR, snapshot);
     }
 
     /** Each provider keeps its own burn history so charts and pace never mix accounts. */

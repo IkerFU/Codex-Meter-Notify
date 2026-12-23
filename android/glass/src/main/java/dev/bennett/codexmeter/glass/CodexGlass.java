@@ -320,7 +320,10 @@ public final class CodexGlass {
      */
     private static El meter(GlassModel.Card c, KTheme t, String key) {
         boolean dark = "dark".equals(t.scheme);
-        String fill = c.remaining >= 0.9 ? (dark ? "#ff453a" : "#ff3b30")
+        // The app sets c.color from the Used / Remaining display mode. Fall back to used-mode
+        // thresholds on the fill share when a card omitted a color.
+        String fill = c.color != null ? c.color
+                : c.remaining >= 0.9 ? (dark ? "#ff453a" : "#ff3b30")
                 : c.remaining >= 0.7 ? (dark ? "#ff9f0a" : "#ff9500")
                 : (dark ? "#30d158" : "#34c759");
         String warn = dark ? "#ff9f0a" : "#c93400";
@@ -340,7 +343,7 @@ public final class CodexGlass {
                         Row(P.of("mt", 12, "align", "end"),
                                 Text(P.of("size", 34, "weight", 700, "ls", -1.19, "lh", 38.08, "tabular", true,
                                         "color", t.pal.label), c.value)),
-                        ProgressBar(P.of("mt", 12, "h", 8, "value", v, "color", fill)),
+                        bar(v, fill, dark ? "#3a3a3c" : "#e5e5ea", 12),
                         c.detail != null ? Text(P.of("size", 13, "lh", 17, "lines", 2, "mt", 8,
                                 "color", t.pal.label2), c.detail) : null,
                         pace ? Row(P.of("mt", 14, "gap", 8, "align", "center"),

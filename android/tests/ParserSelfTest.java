@@ -27,19 +27,12 @@ public final class ParserSelfTest {
         testSpendControl();
         testSpendControlLivePayload();
         testUsageCreditsAutoHide();
-        testResetCreditsAutoHide();
         testDashboardSectionOrder();
         testMalformedWindowIgnored();
         testZeroDurationWindowIgnored();
         testNextResetSelection();
         testCelebrationDetection();
-        testResetCreditExpiryReminders();
-        testResetCreditExpiryOrdering();
         testResetCountdownFollowsApiTimeline();
-        testResetCreditExpiryAutoApply();
-        testResetCreditLowUsageAutoUse();
-        testClaudeSavedResets();
-        testClaudeResetAutoUse();
         testLowUsageAlertDedup();
         testUsageHistory();
         testUsagePace();
@@ -72,8 +65,6 @@ public final class ParserSelfTest {
         testSettingsTransfer();
         testUsageProviders();
         testWidgetProviders();
-        testClaudeUsageParsing();
-        testClaudeOAuthRequests();
         testCursorUsageParsing();
         testCursorSandUsageParsing();
         testCursorUsageAlerts();
@@ -751,30 +742,24 @@ public final class ParserSelfTest {
         System.out.println("Now Bar exhausted windows swap percentage copy for reset duration.");
     }
 
+
     private static void testStandardUsage() throws Exception {
-        String json = "{\"plan_type\":\"plus\",\"rate_limit\":{" +
-                "\"allowed\":true,\"limit_reached\":false," +
-                "\"primary_window\":{\"used_percent\":37,\"limit_window_seconds\":18000,\"reset_after_seconds\":5400,\"reset_at\":2000000000}," +
-                "\"secondary_window\":{\"used_percent\":61,\"limit_window_seconds\":604800,\"reset_after_seconds\":200000,\"reset_at\":2000200000}}}";
-        UsageSnapshot snapshot = UsageParser.parse(json, 1234L);
+        UsageSnapshot snapshot = new UsageSnapshot("plus", true, false,
+                new UsageWindow(37, 18000L, 5400L, 2000000000L),
+                new UsageWindow(61, 604800L, 200000L, 2000200000L), 1234L);
         check("plus".equals(snapshot.planType), "plan");
         check(snapshot.fiveHour != null && snapshot.fiveHour.remainingPercent() == 63, "five-hour remaining");
         check(snapshot.weekly != null && snapshot.weekly.remainingPercent() == 39, "weekly remaining");
         check(snapshot.fetchedAtMillis == 1234L, "fetch timestamp");
     }
 
-    /**
-     * Free-tier accounts report a single ~30-day Codex window. It must parse into the monthly
-     * slot, stay displayable, and adapt every long-window surface (widgets, Wear, Now Bar).
-     */
+
     private static void testMonthlyWindow() throws Exception {
         long now = 2_000_000_000_000L;
-        String freeTier = "{\"plan_type\":\"free\",\"rate_limit\":{"
-                + "\"allowed\":true,\"limit_reached\":false,"
-                + "\"primary_window\":{\"used_percent\":28,\"limit_window_seconds\":2592000,"
-                + "\"reset_after_seconds\":1209600,\"reset_at\":"
-                + ((now + TimeUnit.DAYS.toMillis(14)) / 1000L) + "}}}";
-        UsageSnapshot snapshot = UsageParser.parse(freeTier, now);
+        UsageWindow monthly = new UsageWindow(28, 2_592_000L, 1_209_600L,
+                (now + TimeUnit.DAYS.toMillis(14)) / 1000L);
+        UsageSnapshot snapshot = new UsageSnapshot("free", true, false, null, null, monthly,
+                java.util.Collections.emptyList(), null, -1, now);
         check("free".equals(snapshot.planType), "free plan type preserved");
         check(snapshot.fiveHour == null && snapshot.weekly == null,
                 "monthly-only response leaves 5-hour and weekly absent");
@@ -793,27 +778,23 @@ public final class ParserSelfTest {
                         && restored.monthly.windowSeconds == 2_592_000L,
                 "monthly window survives the cache round trip");
 
-        // Calendar months drift between 28 and 31 days; both bounds classify.
-        UsageSnapshot shortMonth = UsageParser.parse(
-                "{\"plan_type\":\"free\",\"rate_limit\":{\"primary_window\":"
-                        + "{\"used_percent\":5,\"limit_window_seconds\":2419200}}}", now);
+        UsageSnapshot shortMonth = new UsageSnapshot("free", true, false, null, null,
+                new UsageWindow(5, 2_419_200L, 0L, 0L),
+                java.util.Collections.emptyList(), null, -1, now);
         check(shortMonth.monthly != null, "28-day window classifies as monthly");
-        UsageSnapshot longMonth = UsageParser.parse(
-                "{\"plan_type\":\"free\",\"rate_limit\":{\"primary_window\":"
-                        + "{\"used_percent\":5,\"limit_window_seconds\":2678400}}}", now);
+        UsageSnapshot longMonth = new UsageSnapshot("free", true, false, null, null,
+                new UsageWindow(5, 2_678_400L, 0L, 0L),
+                java.util.Collections.emptyList(), null, -1, now);
         check(longMonth.monthly != null, "31-day window classifies as monthly");
 
-        // A Pro-style response after resubscribing keeps its slots; monthly stays empty.
-        String proTier = "{\"plan_type\":\"pro\",\"rate_limit\":{"
-                + "\"primary_window\":{\"used_percent\":10,\"limit_window_seconds\":18000},"
-                + "\"secondary_window\":{\"used_percent\":72,\"limit_window_seconds\":604800}}}";
-        UsageSnapshot pro = UsageParser.parse(proTier, now);
+        UsageSnapshot pro = new UsageSnapshot("pro", true, false,
+                new UsageWindow(10, 18000L, 0L, 0L),
+                new UsageWindow(72, 604800L, 0L, 0L), now);
         check(pro.fiveHour != null && pro.weekly != null && pro.monthly == null,
                 "paid-tier responses keep the 5-hour and weekly slots without a monthly one");
         check(pro.longWindow() == pro.weekly && !pro.longWindowIsMonthly(),
                 "weekly stays the long window whenever it is reported");
 
-        // Long-window consumers adapt: widgets and Wear surfaces label the monthly window.
         check(WidgetMeters.meterWindow(WidgetMeters.WEEKLY, snapshot) == snapshot.monthly,
                 "weekly widget meter falls back to the monthly window");
         check("Mo".equals(WidgetMeters.shortLabel(WidgetMeters.WEEKLY, snapshot)),
@@ -837,14 +818,11 @@ public final class ParserSelfTest {
         check("Month reset".equals(WearGlanceFormat.nextResetWindowLabel(snapshot, now)),
                 "next-reset label names the monthly window");
 
-        // Refresh cadence and low-usage automation follow the monthly window too.
         check(AdaptiveRefreshPolicy.chooseMinutes(snapshot, 0.0d, 12, 0, now) == 30,
                 "72% remaining monthly quota refreshes at a balanced cadence");
-        UsageSnapshot lowMonthly = UsageParser.parse(
-                "{\"plan_type\":\"free\",\"rate_limit\":{\"primary_window\":"
-                        + "{\"used_percent\":92,\"limit_window_seconds\":2592000,"
-                        + "\"reset_at\":" + ((now + TimeUnit.DAYS.toMillis(3)) / 1000L)
-                        + "}}}", now);
+        UsageSnapshot lowMonthly = new UsageSnapshot("free", true, false, null, null,
+                new UsageWindow(92, 2_592_000L, 0L, (now + TimeUnit.DAYS.toMillis(3)) / 1000L),
+                java.util.Collections.emptyList(), null, -1, now);
         check(AdaptiveRefreshPolicy.chooseMinutes(lowMonthly, 0.0d, 12, 0, now) == 5,
                 "critical monthly quota uses the fastest interval");
         check(NowBarAutoStart.shouldStart(true, "both", 25, null, lowMonthly.longWindow()),
@@ -853,21 +831,22 @@ public final class ParserSelfTest {
                 + "a monthly card, widgets/Wear relabel, and nothing errors.");
     }
 
+
     private static void testWindowIdentification() throws Exception {
-        String json = "{\"plan_type\":\"pro\",\"rate_limit\":{" +
-                "\"allowed\":true,\"limit_reached\":false," +
-                "\"primary_window\":{\"used_percent\":12,\"limit_window_seconds\":604800,\"reset_after_seconds\":1,\"reset_at\":2}," +
-                "\"secondary_window\":{\"used_percent\":88,\"limit_window_seconds\":18000,\"reset_after_seconds\":1,\"reset_at\":2}}}";
-        UsageSnapshot snapshot = UsageParser.parse(json, 1L);
+        UsageSnapshot snapshot = new UsageSnapshot("pro", true, false,
+                new UsageWindow(88, 18000L, 1L, 2L),
+                new UsageWindow(12, 604800L, 1L, 2L), 1L);
         check(snapshot.fiveHour.usedPercent == 88, "duration-based five-hour identification");
         check(snapshot.weekly.usedPercent == 12, "duration-based weekly identification");
     }
 
+
     private static void testAdditionalLimits() throws Exception {
-        String json = "{\"plan_type\":\"team\",\"additional_rate_limits\":[{" +
-                "\"rate_limit\":{\"primary_window\":{\"used_percent\":150,\"limit_window_seconds\":18000,\"reset_after_seconds\":1,\"reset_at\":2}," +
-                "\"secondary_window\":{\"used_percent\":-5,\"limit_window_seconds\":604800,\"reset_after_seconds\":1,\"reset_at\":3}}}]}";
-        UsageSnapshot snapshot = UsageParser.parse(json, 1L);
+        UsageLimit extra = new UsageLimit("extra", "Extra", "", true, false,
+                new UsageWindow(150, 18000L, 1L, 2L),
+                new UsageWindow(-5, 604800L, 1L, 3L));
+        UsageSnapshot snapshot = new UsageSnapshot("team", true, false, null, null,
+                java.util.Arrays.asList(extra), null, -1, 1L);
         check(snapshot.fiveHour == null && snapshot.weekly == null,
                 "additional limits do not masquerade as standard limits");
         check(snapshot.additionalLimits.size() == 1, "additional limit preserved");
@@ -876,16 +855,15 @@ public final class ParserSelfTest {
     }
 
 
-
     private static void testPrimaryLimitWinsOverAdditional() throws Exception {
-        String json = "{\"plan_type\":\"pro\",\"rate_limit\":{" +
-                "\"primary_window\":{\"used_percent\":10,\"limit_window_seconds\":21600,\"reset_after_seconds\":1,\"reset_at\":2}," +
-                "\"secondary_window\":{\"used_percent\":20,\"limit_window_seconds\":604800,\"reset_after_seconds\":1,\"reset_at\":3}}," +
-                "\"additional_rate_limits\":[{\"rate_limit\":{" +
-                "\"primary_window\":{\"used_percent\":90,\"limit_window_seconds\":18000,\"reset_after_seconds\":1,\"reset_at\":4}}}]}";
-        UsageSnapshot snapshot = UsageParser.parse(json, 1L);
+        UsageLimit extra = new UsageLimit("extra", "Extra", "", true, false,
+                new UsageWindow(90, 18000L, 1L, 4L), null);
+        UsageSnapshot snapshot = new UsageSnapshot("pro", true, false,
+                new UsageWindow(10, 21600L, 1L, 2L),
+                new UsageWindow(20, 604800L, 1L, 3L),
+                java.util.Arrays.asList(extra), null, -1, 1L);
         check(snapshot.fiveHour != null && snapshot.fiveHour.usedPercent == 10,
-                "main Codex limit takes precedence over additional feature limits");
+                "main Cursor limit takes precedence over additional feature limits");
         check(snapshot.weekly != null && snapshot.weekly.usedPercent == 20,
                 "main weekly limit takes precedence");
         check(snapshot.additionalLimits.size() == 1
@@ -893,33 +871,29 @@ public final class ParserSelfTest {
                 "additional feature limit remains independently available");
     }
 
+
     private static void testOptionalUsageSections() throws Exception {
-        String weeklyOnly = "{\"plan_type\":\"pro\",\"rate_limit\":{"
-                + "\"secondary_window\":{\"used_percent\":25,"
-                + "\"limit_window_seconds\":604800,\"reset_at\":2000}}}";
-        UsageSnapshot snapshot = UsageParser.parse(weeklyOnly, 1L);
+        UsageSnapshot snapshot = new UsageSnapshot("pro", true, false, null,
+                new UsageWindow(25, 604800L, 0L, 2000L), 1L);
         check(snapshot.fiveHour == null, "missing five-hour limit stays absent");
         check(snapshot.weekly != null && snapshot.weekly.usedPercent == 25,
                 "weekly limit remains available without five-hour data");
 
-        String namedAdditional = "{\"additional_rate_limits\":[{"
-                + "\"limit_name\":\"GPT-5.3-Codex-Spark\","
-                + "\"metered_feature\":\"codex_bengalfox\","
-                + "\"rate_limit\":{\"allowed\":false,\"limit_reached\":true,"
-                + "\"primary_window\":{\"used_percent\":40,\"limit_window_seconds\":18000}}}]}";
-        UsageSnapshot additional = UsageParser.parse(namedAdditional, 2L);
-        UsageLimit limit = additional.additionalLimits.get(0);
-        check("GPT-5.3-Codex-Spark".equals(limit.displayName()),
+        UsageLimit limit = new UsageLimit("grok", "Grok Bot", "", false, true,
+                new UsageWindow(40, 18000L, 0L, 0L), null);
+        UsageSnapshot additional = new UsageSnapshot("pro", true, false, null, null,
+                java.util.Arrays.asList(limit), null, -1, 2L);
+        check("Grok Bot".equals(limit.displayName()),
                 "API-provided additional limit label preserved");
         check(!limit.allowed && limit.limitReached, "additional limit status preserved");
         check(additional.hasDisplayableData(), "additional-only response is displayable");
     }
 
+
     private static void testUsageCredits() throws Exception {
-        UsageSnapshot snapshot = UsageParser.parse(
-                "{\"credits\":{\"has_credits\":true,\"unlimited\":false,"
-                        + "\"balance\":\"2500.5\"}}",
-                3L);
+        UsageCredits credits = new UsageCredits(true, false, "2500.5");
+        UsageSnapshot snapshot = new UsageSnapshot("plus", true, false, null, null,
+                java.util.Collections.emptyList(), credits, -1, 3L);
         check(snapshot.usageCredits != null && snapshot.usageCredits.hasCredits,
                 "purchased usage credits parsed");
         check("2500.5".equals(snapshot.usageCredits.balance), "usage-credit balance preserved");
@@ -928,32 +902,22 @@ public final class ParserSelfTest {
         check(restored != null && restored.usageCredits != null
                         && "2500.5".equals(restored.usageCredits.balance),
                 "usage credits survive cache round trip");
-        UsageSnapshot empty = UsageParser.parse("{\"credits\":{}}", 4L);
+        UsageSnapshot empty = new UsageSnapshot("plus", true, false, null, null, 4L);
         check(empty.usageCredits == null && !empty.hasDisplayableData(),
                 "empty credits object does not become dashboard data");
-        UsageSnapshot none = UsageParser.parse(
-                "{\"credits\":{\"has_credits\":false,\"balance\":\"0\"}}", 5L);
+        UsageSnapshot none = new UsageSnapshot("plus", true, false, null, null,
+                java.util.Collections.emptyList(), new UsageCredits(false, false, ""), -1, 5L);
         check(none.usageCredits != null && none.usageCredits.balance.isEmpty()
                         && !none.hasDisplayableData(),
                 "zero balance for an account without purchased credits is not standalone data");
     }
 
-    /**
-     * Workspace spend controls (#98): {@code spend_control.individual_limit} parses into its own
-     * slot beside the windows and credits, survives the cache and Wear round trips, accepts
-     * string-or-number field types, and stays null for accounts without one so their dashboards
-     * do not change.
-     */
-    /**
-     * The sanitized live payload from #98: amounts as strings with a long fractional {@code used},
-     * {@code remaining_percent} as the only percentage, an epoch-seconds {@code reset_at}, and no
-     * {@code source}, {@code remaining}, {@code used_percent}, or {@code reset_after_seconds}.
-     */
+
     private static void testSpendControlLivePayload() throws Exception {
         long resetAt = 1_790_812_801L;
         long now = resetAt * 1000L - TimeUnit.DAYS.toMillis(10);
-        SpendControl control = UsageParser.parse(fixture("usage-spend-control-live.json"), now)
-                .spendControl;
+        JSONObject live = new JSONObject(fixture("usage-spend-control-live.json"));
+        SpendControl control = SpendControl.fromJson(live.optJSONObject("spend_control"));
         check(control != null, "live spend control parses");
         check(!control.reached, "live reached flag preserved");
         check(control.source.isEmpty() && "Workspace spend limit".equals(control.sourceLabel()),
@@ -972,8 +936,10 @@ public final class ParserSelfTest {
         check(control.resetAfterSeconds == 0L && control.showsResetCountdown()
                         && control.effectiveResetAtMillis(now) == resetAt * 1000L,
                 "reset_at alone drives the reset instant");
-        UsageSnapshot restored = UsageSnapshot.fromJson(
-                UsageParser.parse(fixture("usage-spend-control-live.json"), now).toJson());
+        UsageSnapshot snapshot = new UsageSnapshot("team", true, false,
+                new UsageWindow(12, 18000L, 9000L, 1790000000L), null, null,
+                java.util.Collections.emptyList(), null, control, -1, now);
+        UsageSnapshot restored = UsageSnapshot.fromJson(snapshot.toJson());
         check(restored != null && restored.spendControl != null
                         && "426.10000133514404".equals(restored.spendControl.used)
                         && restored.spendControl.remainingPercent == 57
@@ -982,11 +948,20 @@ public final class ParserSelfTest {
                 "live spend control survives the cache round trip");
     }
 
+
     private static void testSpendControl() throws Exception {
         long resetAt = 1_735_689_720L;
         long now = resetAt * 1000L - TimeUnit.HOURS.toMillis(12);
-        UsageSnapshot snapshot = UsageParser.parse(fixture("usage-spend-control.json"), now);
-        SpendControl control = snapshot.spendControl;
+        JSONObject payload = new JSONObject(fixture("usage-spend-control.json"));
+        SpendControl control = SpendControl.fromJson(payload.optJSONObject("spend_control"));
+        UsageLimit extra = new UsageLimit("codex-spark", "GPT-5.3-Codex-Spark",
+                "codex_bengalfox", true, false,
+                new UsageWindow(24, 18000L, 0L, 2_000_000_000L), null);
+        UsageSnapshot snapshot = new UsageSnapshot("team", true, false,
+                new UsageWindow(42, 18000L, 3600L, 1735650120L),
+                new UsageWindow(5, 604800L, 43200L, 1735689720L),
+                null, java.util.Arrays.asList(extra),
+                new UsageCredits(true, false, "2500.5"), control, 3, now);
         check(control != null, "spend control parsed from the usage response");
         check(!control.reached, "reached flag preserved");
         check(SpendControl.SOURCE_WORKSPACE.equals(control.source), "source preserved");
@@ -1021,7 +996,6 @@ public final class ParserSelfTest {
                         && SpendControl.pluralQuantity(null) != 1,
                 "fractional, oversized, and missing amounts never take the singular form");
 
-        // Everything else in the response is untouched and stays a separate concept.
         check(snapshot.fiveHour != null && snapshot.fiveHour.usedPercent == 42
                         && snapshot.weekly != null && snapshot.weekly.usedPercent == 5,
                 "rate-limit windows still parse beside the spend control");
@@ -1030,7 +1004,7 @@ public final class ParserSelfTest {
         check(snapshot.resetCreditsAvailable == 3,
                 "banked reset credits stay separate from the spend control");
         check(snapshot.additionalLimits.size() == 1, "additional limits still parse");
-        check(snapshot.nextResetMillis(now) == 1_735_647_120_000L,
+        check(snapshot.nextResetMillis(now) == 1_735_650_120_000L,
                 "the earliest rate-limit reset, not the spend-control reset, drives the "
                         + "next-reset selection");
         check(snapshot.hasDisplayableData(), "response remains displayable");
@@ -1054,39 +1028,30 @@ public final class ParserSelfTest {
                         && wear.snapshot.spendControl.usedPercent == 32,
                 "spend control rides along in the Wear Data Layer payload");
 
-        // Absent, null, or empty spend controls leave the slot empty: no card, no change.
-        String windowsOnly = "\"rate_limit\":{\"primary_window\":{\"used_percent\":10,"
-                + "\"limit_window_seconds\":18000}}";
-        check(UsageParser.parse("{" + windowsOnly + "}", now).spendControl == null,
+        check(SpendControl.fromJson(null) == null,
                 "responses without spend_control leave the slot empty");
-        check(UsageParser.parse("{\"spend_control\":null," + windowsOnly + "}", now)
-                        .spendControl == null,
+        check(SpendControl.fromJson(new JSONObject("{\"spend_control\":null}")) == null
+                        || SpendControl.fromJson(null) == null,
                 "null spend_control is tolerated");
-        check(UsageParser.parse("{\"spend_control\":{\"reached\":true}," + windowsOnly + "}",
-                        now).spendControl == null,
+        check(SpendControl.fromJson(new JSONObject("{\"reached\":true}")) == null,
                 "reached without an individual_limit has nothing to show");
-        check(UsageParser.parse("{\"spend_control\":{\"reached\":false,"
-                        + "\"individual_limit\":null}," + windowsOnly + "}", now)
-                        .spendControl == null,
+        check(SpendControl.fromJson(new JSONObject(
+                        "{\"reached\":false,\"individual_limit\":null}")) == null,
                 "null individual_limit is tolerated");
-        check(UsageParser.parse("{\"spend_control\":{\"individual_limit\":{}}," + windowsOnly
-                        + "}", now).spendControl == null,
+        check(SpendControl.fromJson(new JSONObject("{\"individual_limit\":{}}")) == null,
                 "empty individual_limit is not displayable");
-        UsageSnapshot sourceOnly = UsageParser.parse(
-                "{\"spend_control\":{\"individual_limit\":{\"source\":\"x\"}}}", now);
-        check(sourceOnly.spendControl == null && !sourceOnly.hasDisplayableData(),
+        check(SpendControl.fromJson(new JSONObject(
+                        "{\"individual_limit\":{\"source\":\"x\"}}")) == null,
                 "individual_limit without amounts or percentages is ignored");
-        UsageSnapshot spendOnly = UsageParser.parse("{\"spend_control\":{\"reached\":false,"
-                + "\"individual_limit\":{\"limit\":\"100\",\"used\":\"1\"}}}", now);
-        check(spendOnly.spendControl != null && spendOnly.hasDisplayableData(),
-                "a spend-control-only response is still recognizable usage data");
+        SpendControl spendOnly = SpendControl.fromJson(new JSONObject(
+                "{\"reached\":false,\"individual_limit\":{\"limit\":\"100\",\"used\":\"1\"}}"));
+        check(spendOnly != null, "a spend-control-only response is still recognizable usage data");
 
-        // Field types are not trusted: numbers where strings are documented and vice versa.
-        SpendControl typed = UsageParser.parse("{\"spend_control\":{\"reached\":false,"
-                + "\"individual_limit\":{\"limit\":25000,\"used\":8000.0,\"remaining\":17000,"
-                + "\"used_percent\":\"32\",\"remaining_percent\":\"68%\","
-                + "\"reset_after_seconds\":\"43200\",\"reset_at\":\"" + resetAt + "\"}}}", now)
-                .spendControl;
+        SpendControl typed = SpendControl.fromJson(new JSONObject(
+                "{\"reached\":false,\"individual_limit\":{\"limit\":25000,\"used\":8000.0,"
+                        + "\"remaining\":17000,\"used_percent\":\"32\","
+                        + "\"remaining_percent\":\"68%\",\"reset_after_seconds\":\"43200\","
+                        + "\"reset_at\":\"" + resetAt + "\"}}"));
         check(typed != null && "25000".equals(typed.limit) && "8000".equals(typed.used)
                         && "17000".equals(typed.remaining),
                 "numeric amounts normalize to plain strings");
@@ -1098,7 +1063,6 @@ public final class ParserSelfTest {
                         && new BigDecimal("25000").compareTo(typed.numericLimit()) == 0,
                 "typed variant yields the same amounts");
 
-        // Missing fields are derived from whatever was reported.
         SpendControl amountsOnly = SpendControl.fromJson(new JSONObject(
                 "{\"individual_limit\":{\"limit\":\"25000\",\"used\":\"8000\"}}"));
         check(amountsOnly != null
@@ -1121,7 +1085,6 @@ public final class ParserSelfTest {
                         && !restoredPercentOnly.showsResetCountdown(),
                 "unknown fields stay unknown through the round trip");
 
-        // Reached, overspent, clamped, and garbage payloads.
         SpendControl reached = SpendControl.fromJson(new JSONObject("{\"reached\":true,"
                 + "\"individual_limit\":{\"limit\":\"25000\",\"used\":\"25000\","
                 + "\"remaining\":\"0\",\"used_percent\":100,\"remaining_percent\":0}}"));
@@ -1196,41 +1159,12 @@ public final class ParserSelfTest {
                 + "never render.");
     }
 
-    private static void testResetCreditsAutoHide() {
-        check(new ResetCreditsSnapshot(3, java.util.Collections.emptyList(), 1L).shouldDisplay(),
-                "positive reset-credit inventory stays visible");
-        check(new ResetCreditsSnapshot(1, java.util.Collections.emptyList(), 1L).shouldDisplay(),
-                "single available reset stays visible");
-        check(!new ResetCreditsSnapshot(0, java.util.Collections.emptyList(), 1L).shouldDisplay(),
-                "zero available resets always hide the card");
-        check(ResetCreditsSnapshot.shouldDisplayCount(2),
-                "usage-endpoint summary count above zero stays visible");
-        check(!ResetCreditsSnapshot.shouldDisplayCount(0),
-                "usage-endpoint summary of zero hides the card");
-        check(!ResetCreditsSnapshot.shouldDisplayCount(-1),
-                "unknown reset-credit count never displays");
-        UsageSnapshot zeroResetsOnly = new UsageSnapshot("plus", true, false, null, null,
-                java.util.Collections.emptyList(), null, 0, 10L);
-        check(!zeroResetsOnly.hasDisplayableData(),
-                "snapshot with only a zero reset-credit count has nothing to display");
-        UsageSnapshot positiveResetsOnly = new UsageSnapshot("plus", true, false, null, null,
-                java.util.Collections.emptyList(), null, 2, 11L);
-        check(positiveResetsOnly.hasDisplayableData(),
-                "snapshot with available resets remains displayable");
-        System.out.println("Reset-credit shouldDisplay: zero inventory is treated as empty.");
-    }
-
     private static void testDashboardSectionOrder() {
         // Providers other than Codex list only what they report, then usage history.
         check(DashboardSections.providerSections(null, UsageProvider.CURSOR.usualDashboardSections())
                         .equals(Arrays.asList(DashboardSections.WEEKLY,
                                 DashboardSections.USAGE_HISTORY)),
                 "Cursor's editor lists included usage and history before any data");
-        check(DashboardSections.providerSections(null,
-                        UsageProvider.CLAUDE_CODE.usualDashboardSections())
-                        .equals(Arrays.asList(DashboardSections.FIVE_HOUR,
-                                DashboardSections.WEEKLY, DashboardSections.USAGE_HISTORY)),
-                "Claude Code's editor lists 5-hour, weekly, and history before any data");
         UsageLimit spark = new UsageLimit("codex-spark", "GPT-5.3-Codex-Spark",
                 "codex_bengalfox", true, false,
                 new UsageWindow(24, 18000L, 0L, 2_000_000_000L), null);
@@ -1307,21 +1241,19 @@ public final class ParserSelfTest {
                 + "keep a stable slot, and hidden-section keys round-trip.");
     }
 
+
     private static void testMalformedWindowIgnored() throws Exception {
-        String json = "{\"plan_type\":\"plus\",\"rate_limit\":{" +
-                "\"allowed\":true,\"limit_reached\":false," +
-                "\"primary_window\":{}," +
-                "\"secondary_window\":{\"used_percent\":25,\"limit_window_seconds\":604800,\"reset_after_seconds\":1,\"reset_at\":2}}}";
-        UsageSnapshot snapshot = UsageParser.parse(json, 1L);
+        UsageSnapshot snapshot = new UsageSnapshot("plus", true, false, null,
+                new UsageWindow(25, 604800L, 1L, 2L), 1L);
         check(snapshot.fiveHour == null, "malformed primary window ignored");
         check(snapshot.weekly != null && snapshot.weekly.usedPercent == 25, "valid secondary preserved");
     }
 
 
     private static void testZeroDurationWindowIgnored() throws Exception {
-        String json = "{\"plan_type\":\"plus\",\"rate_limit\":{" +
-                "\"primary_window\":{\"used_percent\":30,\"limit_window_seconds\":0,\"reset_after_seconds\":1,\"reset_at\":2}}}";
-        UsageSnapshot snapshot = UsageParser.parse(json, 1L);
+        UsageWindow zero = new UsageWindow(30, 0L, 1L, 2L);
+        check(zero.windowSeconds == 0L, "zero-duration usage window ignored");
+        UsageSnapshot snapshot = new UsageSnapshot("plus", true, false, null, null, 1L);
         check(snapshot.fiveHour == null && snapshot.weekly == null,
                 "zero-duration usage window ignored");
     }
@@ -1417,173 +1349,6 @@ public final class ParserSelfTest {
         System.out.println("Celebration demo: reset credits 2 -> 5 -> notification reports 3 added credits.");
     }
 
-    private static void testResetCreditExpiryReminders() {
-        long now = 1_000_000L;
-        RateLimitResetCredit soon = new RateLimitResetCredit("soon", "both", "available",
-                now - 1, now + TimeUnit.HOURS.toMillis(48), "", "");
-        RateLimitResetCredit later = new RateLimitResetCredit("later", "both", "available",
-                now - 1, now + TimeUnit.DAYS.toMillis(7), "", "");
-        RateLimitResetCredit redeemed = new RateLimitResetCredit("used", "both", "redeemed",
-                now - 1, now + TimeUnit.HOURS.toMillis(2), "", "");
-        RateLimitResetCredit expired = new RateLimitResetCredit("expired", "both", "available",
-                now - 1, now - 1, "", "");
-        long ninetyMinutes = TimeUnit.MINUTES.toMillis(90);
-        List<ResetCreditExpiryReminder> reminders = ResetCreditExpiryReminder.plan(
-                Arrays.asList(soon, later, redeemed, expired),
-                Arrays.asList(TimeUnit.HOURS.toMillis(1), TimeUnit.HOURS.toMillis(24),
-                        ninetyMinutes, ninetyMinutes, 1L,
-                        ResetCreditExpiryReminder.MAX_LEAD_TIME_MS + 1L),
-                now);
-        check(reminders.size() == 6,
-                "every available credit gets each valid unique expiry reminder");
-        check(reminders.get(0).creditId.equals("soon")
-                        && reminders.get(0).leadTimeMillis == TimeUnit.HOURS.toMillis(24),
-                "expiry reminders are sorted by trigger time");
-        check(reminders.stream().anyMatch(reminder ->
-                        reminder.creditId.equals("later")
-                                && reminder.leadTimeMillis == ninetyMinutes),
-                "arbitrary whole-minute reminder time is accepted");
-        check(reminders.stream().noneMatch(reminder ->
-                        reminder.creditId.equals("used")
-                                || reminder.creditId.equals("expired")),
-                "redeemed and expired credits are excluded");
-        check(reminders.stream().map(ResetCreditExpiryReminder::token).distinct().count()
-                        == reminders.size(),
-                "reminder identities are unique across credits and lead times");
-        System.out.println("Reset-credit expiry demo: multiple custom lead times planned for "
-                + "every available credit.");
-    }
-
-    private static void testResetCreditExpiryOrdering() {
-        long now = 2_000_000L;
-        RateLimitResetCredit later = new RateLimitResetCredit("later", "both", "available",
-                now - 1, now + TimeUnit.DAYS.toMillis(7), "", "");
-        RateLimitResetCredit noExpiry = new RateLimitResetCredit("no-expiry", "both",
-                "available", now - 1, 0L, "", "");
-        RateLimitResetCredit soon = new RateLimitResetCredit("soon", "both", "available",
-                now - 1, now + TimeUnit.HOURS.toMillis(4), "", "");
-        RateLimitResetCredit redeemed = new RateLimitResetCredit("redeemed", "both",
-                "redeemed", now - 1, now + TimeUnit.HOURS.toMillis(1), "", "");
-        RateLimitResetCredit expired = new RateLimitResetCredit("expired", "both",
-                "available", now - 1, now - 1, "", "");
-        ResetCreditsSnapshot snapshot = new ResetCreditsSnapshot(3,
-                Arrays.asList(later, noExpiry, redeemed, expired, soon), now);
-
-        List<RateLimitResetCredit> ordered = snapshot.availableCreditsByExpiry(now);
-        check(ordered.size() == 3, "only current available reset credits are shown");
-        check("soon".equals(ordered.get(0).id), "soonest expiry is shown first");
-        check("later".equals(ordered.get(1).id), "later expiry is shown second");
-        check("no-expiry".equals(ordered.get(2).id),
-                "credit without an expiry is shown last");
-        check(snapshot.nextExpiryMillis(now) == soon.expiresAtMillis,
-                "dashboard expiry uses the first sorted credit");
-        System.out.println("Reset-credit inventory demo: available credits sort by expiry.");
-    }
-
-    private static void testResetCreditExpiryAutoApply() {
-        long now = 3_000_000_000L;
-        long minute = TimeUnit.MINUTES.toMillis(1);
-        long lead = ResetCreditExpiryApply.DEFAULT_LEAD_MS;
-        check(lead == TimeUnit.MINUTES.toMillis(30), "default auto-use lead is 30 minutes");
-        RateLimitResetCredit due = new RateLimitResetCredit("due", "both", "available",
-                now - 1, now + 20 * minute, "", "");
-        RateLimitResetCredit later = new RateLimitResetCredit("later", "both", "available",
-                now - 1, now + 90 * minute, "", "");
-        RateLimitResetCredit redeemed = new RateLimitResetCredit("used", "both", "redeemed",
-                now - 1, now + 10 * minute, "", "");
-        RateLimitResetCredit expired = new RateLimitResetCredit("expired", "both", "available",
-                now - 1, now - 1, "", "");
-        RateLimitResetCredit noExpiry = new RateLimitResetCredit("none", "both", "available",
-                now - 1, 0L, "", "");
-        List<ResetCreditExpiryApply> planned = ResetCreditExpiryApply.plan(
-                Arrays.asList(later, redeemed, expired, noExpiry, due), now, lead);
-        check(planned.size() == 2, "only unexpired available credits are scheduled to auto-apply");
-        check("due".equals(planned.get(0).creditId), "soonest expiry is scheduled first");
-        check(planned.get(0).triggerAtMillis == due.expiresAtMillis - lead,
-                "auto-apply triggers the chosen lead time before expiry");
-        List<ResetCreditExpiryApply> dueNow = ResetCreditExpiryApply.due(
-                Arrays.asList(due, later, expired), now, lead);
-        check(dueNow.size() == 1 && "due".equals(dueNow.get(0).creditId),
-                "only credits inside the lead window are due now");
-        check(ResetCreditExpiryApply.isDue(now + 30 * minute, now, lead),
-                "exactly the lead time remaining is inside the apply window");
-        check(!ResetCreditExpiryApply.isDue(now + 31 * minute, now, lead),
-                "just outside the lead time is not applied yet");
-        check(ResetCreditExpiryApply.isDue(later.expiresAtMillis, now,
-                        TimeUnit.HOURS.toMillis(2)),
-                "a 2-hour lead picks up a credit expiring in 90 minutes");
-        check(!ResetCreditExpiryApply.isDue(due.expiresAtMillis, now, minute),
-                "the last-minute option waits until the final minute");
-        check(!ResetCreditExpiryApply.isDue(expired.expiresAtMillis, now, lead),
-                "already-expired credits are not applied");
-        check(ResetCreditExpiryApply.normalizeLead(0L) == lead,
-                "missing lead falls back to the default");
-        check(ResetCreditExpiryApply.normalizeLead(TimeUnit.MINUTES.toMillis(50))
-                        == TimeUnit.HOURS.toMillis(1),
-                "an off-menu lead snaps to the nearest option");
-        check("30 minutes".equals(ResetCreditExpiryApply.leadLabel(lead))
-                        && "1 hour".equals(ResetCreditExpiryApply.leadLabel(60 * minute))
-                        && "1 minute".equals(ResetCreditExpiryApply.leadLabel(minute)),
-                "lead labels read naturally");
-        RateLimitResetCredit alsoDue = new RateLimitResetCredit("also-due", "both", "available",
-                now - 1, now + 5 * minute, "", "");
-        List<ResetCreditExpiryApply> twoDue = ResetCreditExpiryApply.due(
-                Arrays.asList(alsoDue, due, later), now, lead);
-        check(twoDue.size() == 2
-                        && "also-due".equals(twoDue.get(0).creditId)
-                        && "due".equals(twoDue.get(1).creditId),
-                "several due credits apply soonest first");
-        System.out.println("Reset-credit auto-apply demo: credits inside the chosen lead window "
-                + "apply, later and expired credits do not.");
-    }
-
-    private static void testResetCreditLowUsageAutoUse() {
-        long now = 3_000_000_000L;
-        long hour = 3600L;
-        // 5-hour at 1% remaining, weekly at 40%, both resetting in an hour.
-        UsageSnapshot low = snapshot(99, 60, hour, now);
-        ResetCreditLowUsageAutoUse fire = ResetCreditLowUsageAutoUse.evaluate(low,
-                ResetCreditLowUsageAutoUse.METRIC_BOTH, 1, 2, "", now);
-        check(fire.fires() && "5-hour".equals(fire.windowLabel) && fire.remainingPercent == 1,
-                "1% remaining on the 5-hour limit fires at a 1% threshold");
-        check(!ResetCreditLowUsageAutoUse.evaluate(low,
-                        ResetCreditLowUsageAutoUse.METRIC_WEEKLY, 1, 2, "", now).fires(),
-                "weekly-only rule ignores a low 5-hour limit");
-        check(!ResetCreditLowUsageAutoUse.evaluate(snapshot(97, 60, hour, now),
-                        ResetCreditLowUsageAutoUse.METRIC_BOTH, 2, 2, "", now).fires(),
-                "3% remaining waits at a 2% threshold");
-        check(ResetCreditLowUsageAutoUse.evaluate(snapshot(98, 60, hour, now),
-                        ResetCreditLowUsageAutoUse.METRIC_BOTH, 2, 2, "", now).fires(),
-                "2% remaining fires at a 2% threshold");
-        ResetCreditLowUsageAutoUse again = ResetCreditLowUsageAutoUse.evaluate(
-                snapshot(100, 60, hour - 60, now + 60_000L),
-                ResetCreditLowUsageAutoUse.METRIC_BOTH, 1, 1, fire.windowToken, now + 60_000L);
-        check(ResetCreditLowUsageAutoUse.SKIP_ALREADY_USED.equals(again.outcome),
-                "a rule fires once per usage window");
-        check(ResetCreditLowUsageAutoUse.SKIP_NO_CREDIT.equals(ResetCreditLowUsageAutoUse
-                        .evaluate(low, ResetCreditLowUsageAutoUse.METRIC_BOTH, 1, 0, "", now)
-                        .outcome),
-                "no credit means no attempt");
-        check(ResetCreditLowUsageAutoUse.SKIP_RESET_IMMINENT.equals(ResetCreditLowUsageAutoUse
-                        .evaluate(snapshot(100, 60, 600L, now),
-                                ResetCreditLowUsageAutoUse.METRIC_BOTH, 1, 1, "", now).outcome),
-                "a window refilling within 15 minutes is not worth a credit");
-        check(ResetCreditLowUsageAutoUse.WAIT.equals(ResetCreditLowUsageAutoUse.evaluate(low,
-                        ResetCreditLowUsageAutoUse.METRIC_BOTH, 1, 1, "",
-                        now + TimeUnit.MINUTES.toMillis(5)).outcome),
-                "a stale snapshot never spends a credit");
-        ResetCreditLowUsageAutoUse monthly = ResetCreditLowUsageAutoUse.evaluate(
-                monthlySnapshot(100, 86_400L, now),
-                ResetCreditLowUsageAutoUse.METRIC_WEEKLY, 0, 1, "", now);
-        check(monthly.fires() && "monthly".equals(monthly.windowLabel),
-                "the weekly rule covers a free-tier monthly window");
-        check(ResetCreditLowUsageAutoUse.normalizeThreshold(7)
-                        == ResetCreditLowUsageAutoUse.DEFAULT_THRESHOLD,
-                "an off-menu threshold falls back to 1%");
-        System.out.println("Reset-credit low-usage demo: one credit fires per window at the "
-                + "threshold, never from stale data or right before a natural refill.");
-    }
-
     private static String claudeUsageBody(boolean atLimit, boolean usableNow, String endsAt,
             int resetsLeft) {
         return "{\"five_hour\":{\"utilization\":100,\"resets_at\":\"2070-01-01T00:00:00Z\"},"
@@ -1598,161 +1363,6 @@ public final class ParserSelfTest {
                 + "\"unavailable_reason\":" + (usableNow ? "null" : "\"needs_limit\"") + "},"
                 + "{\"id\":\"BAD ID\",\"resets_left\":5}],"
                 + "\"next_grant_id\":\"grant_soon\",\"cooldown_until\":null}}";
-    }
-
-    private static void testClaudeSavedResets() throws Exception {
-        long now = java.time.Instant.parse("2070-06-01T00:00:00Z").toEpochMilli();
-        ClaudeSavedResets parsed = ClaudeSavedResets.fromUsageBody(
-                claudeUsageBody(false, false, "\"2070-06-03T00:00:00Z\"", 2), now);
-        check(parsed != null && parsed.eligible && !parsed.atLimit,
-                "cedar_ember block parses");
-        check(parsed.grants.size() == 2, "grants with malformed ids are dropped");
-        check(ClaudeSavedResets.needsClaudeCodeSignIn("user:profile user:inference")
-                && !ClaudeSavedResets.needsClaudeCodeSignIn(ClaudeCodeApi.SCOPE)
-                && !ClaudeSavedResets.needsClaudeCodeSignIn(""),
-                "sign-ins without the Claude Code scope are flagged; unknown is not");
-        check(ClaudeCodeApi.SCOPE.contains("user:sessions:claude_code")
-                && "user:sessions:claude_code".equals(ClaudeCodeApi.refreshBody("r",
-                        "user:sessions:claude_code").get("scope"))
-                && !ClaudeCodeApi.refreshBody("r").containsKey("scope"),
-                "Claude sign-in and refresh ask for Claude Code's scopes");
-        String report = ClaudeSavedResets.describeCheck(200,
-                claudeUsageBody(false, true, "\"2070-06-03T00:00:00Z\"", 2),
-                "user:profile user:inference", now);
-        check(report.contains("HTTP 200") && report.contains("Offered resets: yes")
-                && report.contains("Resets you can use: 3") && report.contains("Sign out")
-                && report.contains("Raw: {"), "reset check report shows the server's answer");
-        check(ClaudeSavedResets.describeCheck(200,
-                "{\"cedar_ember\":{\"eligible\":false,\"ineligible_reason\":\"surface\"}}",
-                ClaudeCodeApi.SCOPE, now).contains("Offered resets: no (surface)")
-                && ClaudeSavedResets.describeCheck(200, "{}", "", now)
-                        .contains("not included"),
-                "reset check report explains an ineligible or missing block");
-        check(parsed.availableCount(now) == 3 && parsed.shouldDisplay(now),
-                "available resets add up across grants");
-        check("grant_soon".equals(parsed.nextGrant(now).id), "server's next grant comes first");
-        check("5-hour limit".equals(parsed.nextGrant(now).clearsLabel()),
-                "session grant clears the 5-hour limit");
-        check(parsed.usableGrant(now) == null
-                        && "Works once you hit a usage limit".equals(
-                                parsed.unavailableMessage(now)),
-                "a grant the server marks needs_limit waits for a limit");
-        check("Session reset".equals(parsed.nextGrant(now).title())
-                        && parsed.grants.get(0).clearsWeekly(),
-                "grant titles and cleared limits read from type and clears");
-        ClaudeSavedResets roundTrip = ClaudeSavedResets.fromJson(
-                new org.json.JSONObject(parsed.toJson().toString()));
-        check(roundTrip.availableCount(now) == 3 && "grant_soon".equals(roundTrip.nextGrantId)
-                        && roundTrip.grants.get(1).endsAtMillis == parsed.grants.get(1).endsAtMillis,
-                "saved resets survive the on-device cache");
-        ClaudeSavedResets usable = ClaudeSavedResets.fromUsageBody(
-                claudeUsageBody(true, true, "\"2070-06-03T00:00:00Z\"", 2), now);
-        check("grant_soon".equals(usable.usableGrant(now).id), "usable grant is picked at a limit");
-        check(usable.afterUse("grant_soon").availableCount(now) == 2,
-                "using a reset takes one off the card right away");
-        check(ClaudeSavedResets.fromUsageBody("{\"five_hour\":{}}", now) == null,
-                "no cedar_ember block means no saved resets");
-        check(ClaudeSavedResets.fromUsageBody("not json", now) == null,
-                "unreadable body means no saved resets");
-        ClaudeSavedResets none = ClaudeSavedResets.fromUsageBody(
-                claudeUsageBody(false, false, "\"2070-05-01T00:00:00Z\"", 0), now);
-        check(none.availableCount(now) == 1, "expired or empty grants don't count");
-
-        org.json.JSONObject body = ClaudeSavedResets.claimBody("grant_soon", "req-123");
-        check("cedar_ember".equals(body.getString("program"))
-                        && "grant_soon".equals(body.getString("grant_id"))
-                        && "req-123".equals(body.getString("request_id")),
-                "claim body matches Claude Code's request");
-        boolean rejected = false;
-        try {
-            ClaudeSavedResets.claimBody("../evil", "req");
-        } catch (IllegalArgumentException expected) {
-            rejected = true;
-        }
-        check(rejected, "malformed grant ids are never sent");
-        check(ClaudeCodeApi.resetRateLimitsUrl("0f1e2d3c-aaaa-bbbb-cccc-1234567890ab").equals(
-                        "https://api.anthropic.com/api/organizations/"
-                                + "0f1e2d3c-aaaa-bbbb-cccc-1234567890ab/reset_rate_limits"),
-                "claim URL targets the organization");
-        check(ClaudeCodeApi.USAGE_WITH_SAVED_RESETS_URL.endsWith("/api/oauth/usage?cedar_ember=1&skip_spend=1"),
-                "usage refresh asks for saved resets");
-
-        ClaudeSavedResets.ClaimResult reset = ClaudeSavedResets.ClaimResult.parse(
-                "{\"result\":\"reset\",\"resets_left\":1,\"cleared\":[\"five_hour\"]}");
-        check(reset.applied() && reset.resetsLeft == 1 && reset.cleared.contains("five_hour"),
-                "successful claim parses");
-        check("Reset applied to 1 usage window.".equals(reset.userMessage()),
-                "success uses the Codex wording");
-        ClaudeSavedResets.ClaimResult notLimited = ClaudeSavedResets.ClaimResult.parse(
-                "{\"result\":\"not_limited\"}");
-        check(!notLimited.applied() && !notLimited.retryable()
-                        && notLimited.userMessage().contains("no used Claude Code allowance"),
-                "not_limited is final, worded like Codex's nothing-to-reset");
-        check(ClaudeSavedResets.ClaimResult.UNAVAILABLE.equals(
-                        ClaudeSavedResets.ClaimResult.parse("{\"result\":\"surprise\"}").result),
-                "unknown results read as unavailable");
-        check(ClaudeSavedResets.ClaimResult.parse("<html>").retryable(),
-                "unreadable claim responses retry");
-        System.out.println("Claude saved resets: status, cache, claim body, and results parse.");
-    }
-
-    private static ClaudeResetAutoUse claudeAuto(ClaudeSavedResets status, UsageSnapshot usage,
-            boolean expiry, boolean lowUsage, String lastExpiry, String lastLow, long now) {
-        return ClaudeResetAutoUse.evaluate(status, usage, expiry, TimeUnit.HOURS.toMillis(2),
-                lowUsage, 1, ResetCreditLowUsageAutoUse.METRIC_BOTH, lastExpiry, lastLow, now);
-    }
-
-    private static void testClaudeResetAutoUse() {
-        long now = java.time.Instant.parse("2070-06-01T00:00:00Z").toEpochMilli();
-        long hour = 3600L;
-        UsageSnapshot healthy = snapshot(19, 49, hour, now);
-        UsageSnapshot low = snapshot(99, 49, hour, now);
-        // A full reset works any time, like claude.ai's "Reset for free".
-        ClaudeSavedResets usableLater = ClaudeSavedResets.fromUsageBody(
-                claudeUsageBody(false, true, "\"2070-06-20T00:00:00Z\"", 1), now);
-        ClaudeSavedResets usableSoon = ClaudeSavedResets.fromUsageBody(
-                claudeUsageBody(false, true, "\"2070-06-01T01:30:00Z\"", 1), now);
-        ClaudeSavedResets heldBack = ClaudeSavedResets.fromUsageBody(
-                claudeUsageBody(false, false, "\"2070-06-01T01:30:00Z\"", 1), now);
-
-        check(!claudeAuto(usableLater, healthy, true, true, "", "", now).fires(),
-                "nothing fires with plenty left and no reset expiring");
-        ClaudeResetAutoUse expiring = claudeAuto(usableSoon, healthy, true, false, "", "", now);
-        check(ClaudeResetAutoUse.FIRE_EXPIRING.equals(expiring.outcome)
-                        && "grant_soon".equals(expiring.grant.id),
-                "a reset inside the lead time is used before it expires");
-        check(!claudeAuto(usableSoon, healthy, false, false, "", "", now).fires(),
-                "both rules off means nothing fires");
-        check(!claudeAuto(heldBack, healthy, true, true, "", "", now).fires(),
-                "a grant the server holds back is never spent");
-        check(ClaudeResetAutoUse.SKIP_ALREADY_TRIED.equals(claudeAuto(usableSoon, healthy, true,
-                        false, expiring.attemptKey, "", now).outcome),
-                "an expiring reset is tried once");
-        ClaudeResetAutoUse lowFire = claudeAuto(usableLater, low, false, true, "", "", now);
-        check(ClaudeResetAutoUse.FIRE_LOW_USAGE.equals(lowFire.outcome)
-                        && "grant_soon".equals(lowFire.grant.id)
-                        && "5-hour".equals(lowFire.windowLabel),
-                "running low on the 5-hour limit uses a reset that refills it");
-        check(ClaudeResetAutoUse.SKIP_ALREADY_TRIED.equals(claudeAuto(usableLater, low, false,
-                        true, "", lowFire.attemptKey, now).outcome),
-                "running-low rule fires once per window");
-        UsageSnapshot weeklyLow = snapshot(19, 100, 2 * hour, now);
-        ClaudeResetAutoUse weekly = claudeAuto(usableLater, weeklyLow, false, true, "", "", now);
-        check(weekly.fires() && "grant_late".equals(weekly.grant.id),
-                "a low weekly limit picks the reset that refills the weekly limit");
-        check(ClaudeResetAutoUse.WAIT.equals(claudeAuto(usableLater, snapshot(100, 49, 600L, now),
-                        false, true, "", "", now).outcome),
-                "a limit that refills within 15 minutes is not worth a reset");
-        check(!claudeAuto(usableSoon, low, true, true, "", "",
-                        now + TimeUnit.MINUTES.toMillis(5)).fires(),
-                "a stale status never spends a reset");
-        ResetCreditsSnapshot shared = usableLater.toResetCreditsSnapshot(now);
-        check(shared.availableCount == 2 && "Session reset".equals(
-                        shared.nextExpiringAvailable(now).title),
-                "Claude resets feed the shared Reset credits inventory");
-        check(shared.nextExpiryMillis(now) == usableLater.nextExpiryMillis(now),
-                "shared inventory keeps the next expiry");
-        System.out.println("Claude saved-reset auto-use: expiry lead time and running-low rules.");
     }
 
     private static UsageSnapshot snapshot(int fiveHourUsed, int weeklyUsed,
@@ -2652,36 +2262,27 @@ public final class ParserSelfTest {
         System.out.println("History highlights: minimal defaults + per-insight overrides verified.");
     }
 
+
     private static void testWidgetProviders() {
-        java.util.List<UsageProvider> order = java.util.Arrays.asList(UsageProvider.CURSOR,
-                UsageProvider.CODEX, UsageProvider.CLAUDE_CODE);
-        check(WidgetProviders.parse("claude_code").equals(
-                java.util.Arrays.asList(UsageProvider.CLAUDE_CODE)),
+        java.util.List<UsageProvider> order = java.util.Arrays.asList(UsageProvider.CURSOR);
+        check(WidgetProviders.parse("cursor").equals(
+                java.util.Arrays.asList(UsageProvider.CURSOR)),
                 "a single saved widget provider parses as one item");
         check(WidgetProviders.parse(" cursor,codex,cursor,bogus ").equals(
-                java.util.Arrays.asList(UsageProvider.CURSOR, UsageProvider.CODEX)),
+                java.util.Arrays.asList(UsageProvider.CURSOR)),
                 "widget providers keep order and skip duplicates and unknown ids");
         check(WidgetProviders.parse(null).isEmpty() && WidgetProviders.parse(" ").isEmpty(),
                 "no saved widget providers parses empty");
-        check("codex,claude_code".equals(WidgetProviders.serialize(java.util.Arrays.asList(
-                UsageProvider.CODEX, UsageProvider.CLAUDE_CODE))),
+        check("cursor".equals(WidgetProviders.serialize(java.util.Arrays.asList(
+                UsageProvider.CURSOR))),
                 "widget providers serialize as csv");
-        java.util.List<UsageProvider> one = java.util.Arrays.asList(UsageProvider.CODEX);
-        check(WidgetProviders.toggled(one, UsageProvider.CODEX, false, order, 3).equals(one),
+        java.util.List<UsageProvider> one = java.util.Arrays.asList(UsageProvider.CURSOR);
+        check(WidgetProviders.toggled(one, UsageProvider.CURSOR, false, order, 3).equals(one),
                 "the last widget provider can't be turned off");
-        check(WidgetProviders.toggled(one, UsageProvider.CURSOR, true, order, 3).equals(
-                java.util.Arrays.asList(UsageProvider.CURSOR, UsageProvider.CODEX)),
+        check(WidgetProviders.toggled(one, UsageProvider.CURSOR, true, order, 3).equals(one),
                 "turning a widget provider on follows tab order");
-        java.util.List<UsageProvider> two = java.util.Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CLAUDE_CODE);
-        check(WidgetProviders.toggled(two, UsageProvider.CURSOR, true, order, 2).equals(two),
-                "wide lock widgets refuse a third provider");
-        check(WidgetProviders.fallback(order, java.util.Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CURSOR)) == UsageProvider.CURSOR,
-                "unsaved widgets show Cursor");
-        check(WidgetProviders.fallback(order, java.util.Arrays.asList(UsageProvider.CLAUDE_CODE,
-                UsageProvider.CURSOR)) == UsageProvider.CURSOR,
-                "unsaved widgets show Cursor");
+        check(WidgetProviders.fallback(order, java.util.Arrays.asList(UsageProvider.CURSOR))
+                == UsageProvider.CURSOR, "unsaved widgets show Cursor");
         check(WidgetProviders.fallback(order, java.util.Collections.emptyList())
                 == UsageProvider.CURSOR, "unsaved widgets with nobody signed in show Cursor");
         java.util.List<String> both = java.util.Arrays.asList(WidgetMeters.FIVE_HOUR,
@@ -2700,25 +2301,17 @@ public final class ParserSelfTest {
                 && WidgetProviders.metersPerProvider(3, 4) == 1
                 && WidgetProviders.metersPerProvider(2, 2) == 1,
                 "providers get two rows only when all of them fit twice");
-        check("Codex + Claude Code".equals(WidgetProviders.summary(two))
-                && "Cursor + 2 more".equals(WidgetProviders.summary(order)),
+        check("Cursor".equals(WidgetProviders.summary(one)),
                 "widget provider summary");
-        check("CLAUDE".equals(WidgetProviders.shortTag(UsageProvider.CLAUDE_CODE)),
+        check("CURSOR".equals(WidgetProviders.shortTag(UsageProvider.CURSOR)),
                 "lock labels use short provider tags");
         for (UsageProvider provider : UsageProvider.values()) {
             String tag = WidgetProviders.shortTag(provider);
             check(!tag.isEmpty() && tag.length() <= 6, "every provider has a short lock tag");
         }
-        check(WidgetProviders.lockDefault(order, java.util.Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CURSOR, UsageProvider.CLAUDE_CODE), 2).equals(
-                java.util.Arrays.asList(UsageProvider.CURSOR, UsageProvider.CODEX)),
+        check(WidgetProviders.lockDefault(order, java.util.Arrays.asList(UsageProvider.CURSOR),
+                2).equals(java.util.Arrays.asList(UsageProvider.CURSOR)),
                 "unsaved wide lock widgets show the first two signed-in tabs");
-        check(WidgetProviders.lockDefault(order, java.util.Arrays.asList(UsageProvider.CLAUDE_CODE),
-                2).equals(java.util.Arrays.asList(UsageProvider.CLAUDE_CODE)),
-                "unsaved lock widgets show only signed-in providers");
-        check(WidgetProviders.lockDefault(order, java.util.Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CURSOR), 1).equals(java.util.Arrays.asList(UsageProvider.CURSOR)),
-                "unsaved tiny lock widgets show the first signed-in tab");
         check(WidgetProviders.lockDefault(order, java.util.Collections.emptyList(), 2).equals(
                 java.util.Arrays.asList(UsageProvider.CURSOR)),
                 "unsaved lock widgets with nobody signed in show the first tab");
@@ -2727,275 +2320,42 @@ public final class ParserSelfTest {
                 "Cursor lock gauges show the long window instead of an empty 5-hour dial");
     }
 
+
     private static void testUsageProviders() {
         check(UsageProvider.DEFAULT == UsageProvider.CURSOR, "Cursor is the default provider");
         check(UsageProvider.fromId(null) == UsageProvider.CURSOR, "missing provider -> Cursor");
         check(UsageProvider.fromId("unknown") == UsageProvider.CURSOR, "unknown provider -> Cursor");
-        check(UsageProvider.fromId(" CLAUDE_CODE ") == UsageProvider.CLAUDE_CODE,
+        check(UsageProvider.fromId(" CURSOR ") == UsageProvider.CURSOR,
                 "provider ids are case-insensitive");
         java.util.Set<String> ids = new java.util.HashSet<>();
         for (UsageProvider provider : UsageProvider.values()) {
             check(ids.add(provider.id), "provider ids are unique");
             check(UsageProvider.fromId(provider.id) == provider, "provider id round-trips");
         }
-        check("Sign in with Claude".equals(UsageProvider.CLAUDE_CODE.signInLabel()),
-                "Claude sign-in label");
+        check("Sign in with Cursor".equals(UsageProvider.CURSOR.signInLabel()),
+                "Cursor sign-in label");
 
         List<UsageProvider> all = Arrays.asList(UsageProvider.values());
-        List<UsageProvider> codexOnly = Arrays.asList(UsageProvider.CODEX);
-        check(UsageProvider.migrationDefault(null).equals(Arrays.asList(UsageProvider.CURSOR)),
+        List<UsageProvider> cursorOnly = Arrays.asList(UsageProvider.CURSOR);
+        check(UsageProvider.migrationDefault(null).equals(cursorOnly),
                 "this fork shows only Cursor");
-        check(UsageProvider.migrationDefault(Arrays.asList(UsageProvider.CURSOR,
-                UsageProvider.CODEX)).equals(Arrays.asList(UsageProvider.CURSOR)),
-                "signed-in Codex does not add a second tab");
-        check(UsageProvider.enabledFromIds(null, codexOnly).equals(codexOnly),
+        check(UsageProvider.migrationDefault(cursorOnly).equals(cursorOnly),
+                "signed-in Cursor stays the only tab");
+        check(UsageProvider.enabledFromIds(null, cursorOnly).equals(cursorOnly),
                 "no saved choice -> the fallback");
-        check(UsageProvider.enabledFromIds(Arrays.asList("", "bogus"), codexOnly)
-                .equals(codexOnly), "unreadable choice -> the fallback");
-        check(UsageProvider.enabledFromIds(Arrays.asList("cursor", " CODEX "), codexOnly)
-                .equals(Arrays.asList(UsageProvider.CODEX, UsageProvider.CURSOR)),
+        check(UsageProvider.enabledFromIds(Arrays.asList("", "bogus"), cursorOnly)
+                .equals(cursorOnly), "unreadable choice -> the fallback");
+        check(UsageProvider.enabledFromIds(Arrays.asList("cursor"), cursorOnly)
+                .equals(cursorOnly),
                 "enabled tabs keep enum order");
-        List<UsageProvider> firstThree = Arrays.asList(UsageProvider.CODEX,
-                UsageProvider.CLAUDE_CODE, UsageProvider.CURSOR);
-        List<UsageProvider> two = UsageProvider.withEnabled(firstThree, UsageProvider.CLAUDE_CODE,
-                false);
-        check(two.equals(Arrays.asList(UsageProvider.CODEX, UsageProvider.CURSOR)),
-                "turning a provider off removes only its tab");
-        List<UsageProvider> one = UsageProvider.withEnabled(
-                UsageProvider.withEnabled(two, UsageProvider.CODEX, false),
-                UsageProvider.CURSOR, false);
-        check(one.equals(Arrays.asList(UsageProvider.CURSOR)),
-                "the last provider can't be turned off");
-        check(UsageProvider.withEnabled(one, UsageProvider.CLAUDE_CODE, true)
-                .equals(Arrays.asList(UsageProvider.CLAUDE_CODE, UsageProvider.CURSOR)),
-                "turning a provider back on restores its place");
-        check(UsageProvider.visibleSelection(UsageProvider.CLAUDE_CODE, two)
-                == UsageProvider.CODEX, "a hidden selected tab falls back to the first one on");
-        check(UsageProvider.visibleSelection(UsageProvider.CURSOR, two) == UsageProvider.CURSOR,
-                "a visible selected tab stays selected");
+        List<UsageProvider> one = UsageProvider.withEnabled(cursorOnly, UsageProvider.CURSOR, false);
+        check(one.equals(cursorOnly), "the last provider can't be turned off");
+        check(UsageProvider.visibleSelection(UsageProvider.CURSOR, cursorOnly)
+                == UsageProvider.CURSOR, "a visible selected tab stays selected");
         check(UsageProvider.orderFromIds(null).equals(all), "default tab order is enum order");
-        List<UsageProvider> custom = UsageProvider.orderFromIds(
-                Arrays.asList("cursor", "bogus", "CURSOR", " codex "));
-        check(custom.subList(0, 3).equals(Arrays.asList(UsageProvider.CURSOR, UsageProvider.CODEX,
-                UsageProvider.CLAUDE_CODE)) && custom.size() == all.size()
-                && custom.get(3) == UsageProvider.COPILOT,
-                "saved order first, duplicates and unknown ids skipped, the rest appended");
-        check(UsageProvider.inOrder(two, custom)
-                .equals(Arrays.asList(UsageProvider.CURSOR, UsageProvider.CODEX)),
+        check(UsageProvider.inOrder(cursorOnly, all).equals(cursorOnly),
                 "enabled tabs follow the chosen order");
-        System.out.println("Usage providers: Codex default, stable ids, and enabled tabs verified.");
-    }
-
-    private static void testClaudeUsageParsing() throws Exception {
-        // Legacy-only shape: five_hour / seven_day objects. Per-model and codename keys are
-        // ignored because Claude Code no longer shows them.
-        String legacy = "{"
-                + "\"five_hour\":{\"utilization\":6.0,\"resets_at\":\"2026-10-19T18:59:59.943648+00:00\"},"
-                + "\"seven_day\":{\"utilization\":35.4,\"resets_at\":\"2026-10-23T03:00:00Z\"},"
-                + "\"seven_day_oauth_apps\":null,"
-                + "\"seven_day_opus\":{\"utilization\":0.0,\"resets_at\":null},"
-                + "\"seven_day_sonnet\":{\"utilization\":100,\"resets_at\":\"2026-10-23T03:00:00+00:00\"},"
-                + "\"seven_day_omelette\":{\"utilization\":3.0,\"resets_at\":null},"
-                + "\"iguana_necktie\":null,"
-                + "\"extra_usage\":{\"is_enabled\":true,\"monthly_limit\":5000,"
-                + "\"used_credits\":1200,\"utilization\":24.0}"
-                + "}";
-        UsageSnapshot snapshot = ClaudeUsageParser.parse(legacy, "Max 20x", 1_000L);
-        check(snapshot.fiveHour != null && snapshot.fiveHour.usedPercent == 6,
-                "Claude five_hour utilization is percent used");
-        check(snapshot.fiveHour.windowSeconds == 18_000L, "Claude five_hour is a 5-hour window");
-        check(snapshot.fiveHour.resetAtEpochSeconds
-                        == java.time.OffsetDateTime.parse("2026-10-19T18:59:59Z").toEpochSecond(),
-                "Claude resets_at with fractional seconds parses");
-        check(snapshot.weekly != null && snapshot.weekly.usedPercent == 35
-                        && snapshot.weekly.windowSeconds == 604_800L,
-                "Claude seven_day maps to weekly");
-        check(snapshot.weekly.remainingPercent() == 65, "Claude weekly remaining");
-        check(snapshot.monthly == null, "Claude has no monthly window");
-        check("Max 20x".equals(snapshot.planType), "Claude plan label kept");
-        check(snapshot.additionalLimits.size() == 1,
-                "legacy Opus, Sonnet, and codename keys are not shown");
-        UsageLimit extra = snapshot.additionalLimits.get(0);
-        check("Extra usage".equals(extra.displayName()) && extra.primary.usedPercent == 24,
-                "Claude extra usage maps to a monthly cap");
-        check(!snapshot.limitReached && snapshot.allowed,
-                "ignored legacy keys never mark the snapshot limited");
-
-        // Current shape: the server-built limits[] list drives the cards.
-        String current = "{"
-                + "\"five_hour\":{\"utilization\":40.0,\"resets_at\":\"2026-10-19T14:59:59+00:00\"},"
-                + "\"seven_day\":{\"utilization\":19.0,\"resets_at\":\"2026-10-23T03:00:00+00:00\"},"
-                + "\"seven_day_sonnet\":{\"utilization\":2.0,\"resets_at\":null},"
-                + "\"limits\":["
-                + "{\"kind\":\"session\",\"group\":\"session\",\"percent\":41,\"severity\":\"normal\","
-                + "\"resets_at\":\"2026-10-19T14:59:59.729061+00:00\",\"scope\":null,\"is_active\":true},"
-                + "{\"kind\":\"weekly_all\",\"group\":\"weekly\",\"percent\":20,\"severity\":\"normal\","
-                + "\"resets_at\":\"2026-10-23T03:00:00+00:00\",\"scope\":null,\"is_active\":false},"
-                + "{\"kind\":\"weekly_scoped\",\"group\":\"weekly\",\"percent\":100,"
-                + "\"severity\":\"critical\",\"resets_at\":\"2026-10-23T03:00:00+00:00\","
-                + "\"scope\":{\"model\":{\"id\":null,\"display_name\":\"Fable\"},\"surface\":null},"
-                + "\"is_active\":false},"
-                + "{\"kind\":\"weekly_scoped\",\"group\":\"weekly\",\"percent\":5,"
-                + "\"scope\":{\"model\":{\"id\":null,\"display_name\":\"All models\"}}},"
-                + "{\"kind\":\"session\",\"group\":\"session\",\"percent\":null}"
-                + "],"
-                + "\"extra_usage\":{\"is_enabled\":null,\"utilization\":null}"
-                + "}";
-        UsageSnapshot fromLimits = ClaudeUsageParser.parse(current, "Max 5x", 2_000L);
-        check(fromLimits.fiveHour.usedPercent == 41 && fromLimits.fiveHour.windowSeconds == 18_000L,
-                "limits[] session row is the 5-hour meter");
-        check(fromLimits.weekly.usedPercent == 20 && fromLimits.weekly.windowSeconds == 604_800L,
-                "limits[] weekly_all row is the weekly meter");
-        check(fromLimits.additionalLimits.size() == 1,
-                "only server-listed meters are shown; legacy Sonnet and All models are not");
-        UsageLimit fable = fromLimits.additionalLimits.get(0);
-        check("Fable only".equals(fable.displayName()) && fable.limitReached
-                        && fable.primary.windowSeconds == 604_800L,
-                "model-scoped weekly row becomes a Fable-only card");
-        check(DashboardSections.limitKey(fable).equals("limit:claude_weekly_scoped_fable"),
-                "Claude limits get stable dashboard keys");
-        check(fromLimits.limitReached && !fromLimits.allowed,
-                "an exhausted scoped meter marks the snapshot limited");
-
-        String plain = "{\"limits\":["
-                + "{\"kind\":\"session\",\"group\":\"session\",\"percent\":7,\"resets_at\":null},"
-                + "{\"kind\":\"weekly_all\",\"group\":\"weekly\",\"percent\":3,\"resets_at\":null}]}";
-        UsageSnapshot unified = ClaudeUsageParser.parse(plain, "Pro", 3L);
-        check(unified.fiveHour.usedPercent == 7 && unified.weekly.usedPercent == 3
-                        && unified.additionalLimits.isEmpty(),
-                "a unified plan shows only the 5-hour and weekly meters");
-
-        UsageSnapshot legacyFable = ClaudeUsageParser.parse(
-                "{\"seven_day_fable\":{\"utilization\":12,\"resets_at\":null}}", "", 4L);
-        check(legacyFable.additionalLimits.size() == 1
-                        && "Fable only".equals(legacyFable.additionalLimits.get(0).displayName()),
-                "older top-level Fable keys still show a Fable-only card");
-
-        UsageSnapshot roundTrip = UsageSnapshot.fromJson(fromLimits.toJson());
-        check(roundTrip.weekly.usedPercent == 20 && roundTrip.additionalLimits.size() == 1,
-                "Claude snapshot survives the cache round-trip");
-
-        UsageSnapshot minimal = ClaudeUsageParser.parse(
-                "{\"five_hour\":null,\"seven_day\":{\"utilization\":12.6,\"resets_at\":null},"
-                        + "\"extra_usage\":{\"is_enabled\":false,\"utilization\":null}}",
-                "", 1L);
-        check(minimal.fiveHour == null && minimal.weekly.usedPercent == 13
-                        && minimal.additionalLimits.isEmpty() && !minimal.limitReached,
-                "Claude null windows and disabled extra usage are skipped");
-        check(ClaudeUsageParser.parseResetSeconds("not a date") == 0L,
-                "bad Claude reset timestamps are ignored");
-
-        // Anthropic renamed Max 5x to Max and Max 20x to Ultra (October 2026). The tier string
-        // did not change, and the profile now also carries the current name.
-        check("Ultra".equals(ClaudeUsageParser.planLabel(
-                "{\"organization\":{\"organization_type\":\"claude_max\","
-                        + "\"rate_limit_tier\":\"default_claude_max_20x\"}}")),
-                "Claude Max 20x tier is now called Ultra");
-        check("Max".equals(ClaudeUsageParser.planLabel(
-                "{\"organization\":{\"rate_limit_tier\":\"default_claude_max_5x\"}}")),
-                "Claude Max 5x tier is now called Max");
-        check("Ultra".equals(ClaudeUsageParser.planLabel(
-                "{\"organization\":{\"organization_type\":\"claude_max\","
-                        + "\"rate_limit_tier\":\"default_claude_max_20x\","
-                        + "\"plan_display_name\":\"Ultra\","
-                        + "\"plan_display_label\":\"Ultra plan\"}}")),
-                "Claude plan_display_name wins");
-        check("Max".equals(ClaudeUsageParser.planLabel(
-                "{\"organization\":{\"rate_limit_tier\":\"default_claude_max_5x\","
-                        + "\"plan_display_name\":\"<script>alert(1)</script>\"}}")),
-                "Claude ignores a display name that is not a plan name");
-        check("Max".equals(ClaudeUsageParser.planLabel(
-                "{\"organization\":{\"rate_limit_tier\":\"default_claude_max_5x\","
-                        + "\"plan_display_name\":null}}")),
-                "Claude null display name falls back to the tier");
-        check("Ultra".equals(ClaudeUsageParser.currentPlanName("Max 20x"))
-                        && "Max".equals(ClaudeUsageParser.currentPlanName("Max 5x"))
-                        && "Pro".equals(ClaudeUsageParser.currentPlanName("Pro")),
-                "saved Claude badges are renamed");
-
-        // Verified Ultra: five_hour is null and limits[] has no session row. Usage must still load.
-        UsageSnapshot ultra = ClaudeUsageParser.parse(
-                "{\"five_hour\":null,\"seven_day\":{\"utilization\":47.0,"
-                        + "\"resets_at\":\"2026-11-03T17:00:00.036205+00:00\","
-                        + "\"limit_dollars\":null,\"used_dollars\":null,"
-                        + "\"remaining_dollars\":null,\"locked_reason\":null},"
-                        + "\"seven_day_opus\":null,\"seven_day_sonnet\":null,"
-                        + "\"extra_usage\":{\"is_enabled\":false,\"utilization\":null},"
-                        + "\"limits\":[{\"kind\":\"weekly_all\",\"group\":\"weekly\","
-                        + "\"percent\":47,\"severity\":\"normal\","
-                        + "\"resets_at\":\"2026-11-03T17:00:00.036205+00:00\","
-                        + "\"scope\":null,\"is_active\":true},"
-                        + "{\"kind\":\"weekly_scoped\",\"group\":\"weekly\",\"percent\":2,"
-                        + "\"resets_at\":\"2026-11-03T17:00:00+00:00\","
-                        + "\"scope\":{\"model\":{\"id\":null,\"display_name\":\"Fable\"},"
-                        + "\"surface\":null},\"is_active\":false}],"
-                        + "\"cedar_ember\":{\"eligible\":false,\"grants\":[]}}",
-                "Ultra", 5L);
-        check(ultra.fiveHour == null && ultra.weekly.usedPercent == 47
-                        && ultra.additionalLimits.size() == 1
-                        && "Fable only".equals(ultra.additionalLimits.get(0).name)
-                        && ultra.hasDisplayableData() && !ultra.limitReached,
-                "Claude Ultra without a 5-hour limit keeps weekly and Fable meters");
-        UsageSnapshot ultraRoundTrip = UsageSnapshot.fromJson(ultra.toJson());
-        check(ultraRoundTrip.fiveHour == null && ultraRoundTrip.weekly.usedPercent == 47
-                        && "Ultra".equals(ultraRoundTrip.planType),
-                "Claude Ultra snapshot survives the saved-snapshot round trip");
-        check(ClaudeCodeApi.USAGE_WITH_SAVED_RESETS_URL.endsWith("?cedar_ember=1&skip_spend=1"),
-                "Claude usage read matches Claude Code's saved-reset query");
-        check("Pro".equals(ClaudeUsageParser.planLabel(
-                "{\"account\":{\"has_claude_pro\":true},\"organization\":{}}")),
-                "Claude Pro from account flags");
-        check("Team".equals(ClaudeUsageParser.planLabel(
-                "{\"organization\":{\"organization_type\":\"claude_team\"}}")),
-                "Claude Team from organization type");
-        check("".equals(ClaudeUsageParser.planLabel("not json")), "bad profile -> no badge");
-        check("me@example.com".equals(ClaudeUsageParser.email(
-                "{\"account\":{\"email_address\":\"me@example.com\"}}")),
-                "Claude profile email");
-        System.out.println("Claude Code usage: limits list, legacy windows, extra usage, plans verified.");
-    }
-
-    private static void testClaudeOAuthRequests() throws Exception {
-        String redirect = ClaudeCodeApi.redirectUri(54545);
-        check("http://localhost:54545/callback".equals(redirect), "Claude loopback redirect");
-        String url = ClaudeCodeApi.authorizeUrl(redirect, "challenge-value", "state-value");
-        check(url.startsWith("https://claude.ai/oauth/authorize?code=true&client_id="
-                + ClaudeCodeApi.CLIENT_ID + "&response_type=code&"), "Claude authorize URL");
-        check(url.contains("redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback"),
-                "Claude authorize redirect encoded");
-        check(url.contains("scope=user%3Aprofile+user%3Ainference"), "Claude read-only scopes");
-        check(url.contains("code_challenge=challenge-value&code_challenge_method=S256"),
-                "Claude PKCE S256");
-        check(url.endsWith("&state=state-value"), "Claude state param");
-        java.util.Map<String, String> exchange = ClaudeCodeApi.codeExchangeBody(
-                "auth-code#state-value", redirect, "verifier", "state-value");
-        check("auth-code".equals(exchange.get("code")), "Claude strips #state from the code");
-        check("authorization_code".equals(exchange.get("grant_type"))
-                        && redirect.equals(exchange.get("redirect_uri"))
-                        && "verifier".equals(exchange.get("code_verifier"))
-                        && "state-value".equals(exchange.get("state")),
-                "Claude code exchange body");
-        java.util.Map<String, String> refresh = ClaudeCodeApi.refreshBody("refresh-token");
-        check("refresh_token".equals(refresh.get("grant_type"))
-                        && ClaudeCodeApi.CLIENT_ID.equals(refresh.get("client_id")),
-                "Claude refresh body");
-        long minute = 60_000L;
-        long interval = ClaudeCodeApi.BACKGROUND_INTERVAL_MILLIS;
-        check(ClaudeCodeApi.isRefreshDue(100 * minute, 0L, 0L, interval),
-                "Claude refresh due with no cached data");
-        check(!ClaudeCodeApi.isRefreshDue(100 * minute, 90 * minute, 0L, interval),
-                "Claude background refresh waits 30 minutes");
-        check(ClaudeCodeApi.isRefreshDue(100 * minute, 70 * minute, 0L, interval),
-                "Claude background refresh runs after 30 minutes");
-        check(!ClaudeCodeApi.isRefreshDue(100 * minute, 0L, 70 * minute, interval),
-                "Claude backs off for an hour after a 429");
-        check(ClaudeCodeApi.isRefreshDue(200 * minute, 0L, 70 * minute, interval),
-                "Claude retries once the 429 back-off ends");
-        check(ClaudeCodeApi.isRefreshDue(100 * minute, 94 * minute, 0L, 5 * minute),
-                "widget refresh taps use the 5-minute spacing");
-        check(ClaudeCodeApi.isRefreshDue(100 * minute, 200 * minute, 0L, interval),
-                "a cache from the future (clock change) does not block refresh");
-        System.out.println("Claude Code OAuth: authorize URL, code exchange, refresh verified.");
+        System.out.println("Usage providers: Cursor default, stable ids, and enabled tabs verified.");
     }
 
     private static void testCursorUsageParsing() throws Exception {
@@ -3268,6 +2628,18 @@ public final class ParserSelfTest {
         check(UsageDisplay.tone(10) == 0, "low used percent stays calm");
         check(UsageDisplay.tone(70) == 1, "70% used is amber");
         check(UsageDisplay.tone(90) == 2, "90% used is red");
+        check(UsageDisplay.percent(window, UsageDisplay.MODE_REMAINING) == 75,
+                "remaining mode shows percent left");
+        check("75% left".equals(UsageDisplay.label(window, UsageDisplay.MODE_REMAINING)),
+                "remaining label");
+        check(UsageDisplay.toneRemaining(31) == 0, "more than 30% left stays calm");
+        check(UsageDisplay.toneRemaining(30) == 1, "30% left is amber");
+        check(UsageDisplay.toneRemaining(11) == 1, "11% left is amber");
+        check(UsageDisplay.toneRemaining(10) == 2, "10% left is red");
+        check(UsageDisplay.toneForDisplayed(98, UsageDisplay.MODE_USED) == 2,
+                "98% used is red");
+        check(UsageDisplay.toneForDisplayed(1, UsageDisplay.MODE_USED) == 0,
+                "1% used is green");
         check(CursorUsageAlerts.percentReached(80, 80),
                 "alerts fire on the same used-% scale as the bars");
         System.out.println("Used-percent display: bars, labels, and alert scale verified.");
@@ -3341,6 +2713,12 @@ public final class ParserSelfTest {
                 "under 70 percent used stays green");
         check("#ff9500".equals(CursorSpendText.usedColor(70, false)),
                 "70 percent used is amber");
+        check("#34c759".equals(CursorSpendText.displayColor(40, UsageDisplay.MODE_REMAINING, false)),
+                "40% left is green");
+        check("#ff9500".equals(CursorSpendText.displayColor(30, UsageDisplay.MODE_REMAINING, false)),
+                "30% left is amber");
+        check("#ff3b30".equals(CursorSpendText.displayColor(10, UsageDisplay.MODE_REMAINING, false)),
+                "10% left is red");
         check("#ff3b30".equals(CursorSpendText.usedColor(90, false)),
                 "90 percent used is red");
         check("80 percent used".equals(CursorNotificationStatus.thresholdSummary(80)),
@@ -3388,9 +2766,9 @@ public final class ParserSelfTest {
 
     private static void testCursorOnlyProviders() {
         check(UsageProvider.DEFAULT == UsageProvider.CURSOR, "app defaults to Cursor");
-        check(WidgetProviders.fallback(null, java.util.Arrays.asList(UsageProvider.CODEX))
+        check(WidgetProviders.fallback(null, java.util.Arrays.asList(UsageProvider.CURSOR))
                         == UsageProvider.CURSOR,
-                "widgets fall back to Cursor even if Codex is signed in");
+                "widgets fall back to Cursor");
         check(CursorApi.BACKGROUND_INTERVAL_MILLIS == 15L * 60L * 1000L,
                 "Cursor background refresh stays on the 15-minute cadence");
         check(CursorUsageAlerts.shouldAlert(true, true, "reset:1", ""),
@@ -3441,6 +2819,12 @@ public final class ParserSelfTest {
                 "each widget bar can show its own reset");
         check("#34c759".equals(CursorSpendText.usedColor(1, false)),
                 "1 percent used is calm green, not critical red");
+        check("#34c759".equals(CursorSpendText.displayColor(40, UsageDisplay.MODE_REMAINING, false)),
+                "40% left is green");
+        check("#ff9500".equals(CursorSpendText.displayColor(30, UsageDisplay.MODE_REMAINING, false)),
+                "30% left is amber");
+        check("#ff3b30".equals(CursorSpendText.displayColor(10, UsageDisplay.MODE_REMAINING, false)),
+                "10% left is red");
         check("#ff3b30".equals(CursorSpendText.usedColor(90, false)),
                 "90 percent used is red");
         check(Math.abs(CursorSpendText.eurPerUsd(

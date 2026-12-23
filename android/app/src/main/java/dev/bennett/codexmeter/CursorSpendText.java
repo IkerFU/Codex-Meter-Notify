@@ -119,14 +119,29 @@ public final class CursorSpendText {
 
     /** Used-percent bar color: green, amber from 70, red from 90. */
     public static String usedColor(int usedPercent, boolean dark) {
-        int tone = UsageDisplay.tone(usedPercent);
+        return colorForTone(UsageDisplay.tone(usedPercent), dark);
+    }
+
+    public static int usedColorInt(int usedPercent) {
+        return colorIntForTone(UsageDisplay.tone(usedPercent));
+    }
+
+    /** Bar color for the displayed percent in Used or Remaining mode. */
+    public static String displayColor(int displayedPercent, String mode, boolean dark) {
+        return colorForTone(UsageDisplay.toneForDisplayed(displayedPercent, mode), dark);
+    }
+
+    public static int displayColorInt(int displayedPercent, String mode) {
+        return colorIntForTone(UsageDisplay.toneForDisplayed(displayedPercent, mode));
+    }
+
+    private static String colorForTone(int tone, boolean dark) {
         if (tone >= 2) return dark ? "#ff453a" : "#ff3b30";
         if (tone == 1) return dark ? "#ff9f0a" : "#ff9500";
         return dark ? "#30d158" : "#34c759";
     }
 
-    public static int usedColorInt(int usedPercent) {
-        int tone = UsageDisplay.tone(usedPercent);
+    private static int colorIntForTone(int tone) {
         if (tone >= 2) return 0xFFE53935;
         if (tone == 1) return 0xFFFF9F0A;
         return 0xFF34C759;
