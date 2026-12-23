@@ -152,8 +152,7 @@ public final class CursorUsageParser {
         if (Double.isNaN(used)) used = 0;
         UsageWindow window = new UsageWindow(roundPercent(used / limit * 100.0d), cycleSeconds,
                 0L, resetSeconds);
-        return new UsageLimit(LIMIT_ID_PREFIX + "on_demand",
-                name + " (" + dollars(used) + " of " + dollars(limit) + ")",
+        return new UsageLimit(LIMIT_ID_PREFIX + "on_demand", name,
                 "usd:" + Math.round(used) + ":" + Math.round(limit), true,
                 used >= limit, window, null);
     }

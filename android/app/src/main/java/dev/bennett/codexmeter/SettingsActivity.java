@@ -454,10 +454,8 @@ public final class SettingsActivity extends AppCompatActivity {
                     + " · " + designLabel(context));
 
             findPreference("settings_refresh_usage").setSummary(refreshSummary(context));
-            Preference resetCreditsSummaryPref = findPreference("settings_reset_credits");
-            if (resetCreditsSummaryPref != null) {
-                resetCreditsSummaryPref.setVisible(false);
-            }
+            Preference resetCreditsRow = findPreference("settings_reset_credits");
+            if (resetCreditsRow != null) resetCreditsRow.setVisible(false);
 
             findPreference("settings_notifications").setSummary(
                     CursorNotificationStatus.rootSummary(
@@ -1473,8 +1471,7 @@ public final class SettingsActivity extends AppCompatActivity {
             if (Build.VERSION.SDK_INT >= 33
                     && requireContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != PackageManager.PERMISSION_GRANTED) {
-                requireActivity().requestPermissions(
-                        new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
+                requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 8604);
             }
         }
 
@@ -1482,12 +1479,19 @@ public final class SettingsActivity extends AppCompatActivity {
         public void onRequestPermissionsResult(int requestCode, String[] permissions,
                 int[] grantResults) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-            if (requestCode == 8604) {
+            if (requestCode == 8604 && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 CursorAlertNotifier.evaluateCached(requireContext());
             }
         }
 
         private void updateNotificationEnabledState() {
+            // This fork's Notifications page is the Cursor / Grok Bot screen. Codex alert
+            // controls stay hidden so opening the page cannot fall through to them.
+            Preference allow = findPreference("notifications_allowed_ui");
+            if (allow != null) {
+                allow.setVisible(false);
+            }
             if (notificationStylePreference != null) {
                 notificationStylePreference.setVisible(false);
             }
@@ -1499,6 +1503,9 @@ public final class SettingsActivity extends AppCompatActivity {
             }
             if (notificationTroubleshootingCategory != null) {
                 notificationTroubleshootingCategory.setVisible(true);
+            }
+            if (testNotificationPreference != null) {
+                testNotificationPreference.setVisible(false);
             }
         }
 
