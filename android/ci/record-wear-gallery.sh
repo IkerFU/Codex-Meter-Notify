@@ -42,17 +42,12 @@ open_app() {
 
 scroll_down() { adb shell input swipe 225 380 225 120 300; }
 
-seed
+seed cursor
 # The first cold start after install can land behind the watch face, so open twice.
-open_app; sleep 5; open_app; shot 01-app-codex 8
+open_app; sleep 5; open_app; shot 01-app-cursor 8
 scroll_down; shot 02-app-details
 scroll_down; shot 03-app-providers
 scroll_down; shot 04-app-providers-more
-
-seed claude_code; open_app; shot 05-app-claude-code 12
-seed cursor;      open_app; shot 06-app-cursor 12
-seed copilot;     open_app; shot 07-app-copilot 12
-seed kimi;        open_app; shot 08-app-signed-out 12
 
 adb logcat -d -b crash > "$OUT/logcat-crash.txt" || true
 adb logcat -d > "$OUT/logcat.txt" || true

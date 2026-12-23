@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installs the debug phone app on a running emulator, seeds demo usage for three providers
+# Installs the debug phone app on a running emulator, seeds demo Cursor usage
 # (UsagePaceDemoActivity) and saves screenshots plus a screen recording of one design in light
-# and dark: dashboard, scrolled, pull to refresh (checked in the log), another provider tab, Settings, Appearance and
+# and dark: dashboard, scrolled, pull to refresh (checked in the log), Settings, Appearance and
 # widget settings.
 #
 #   android/ci/record-design-gallery.sh <debug APK> <output dir> [design]
@@ -123,8 +123,6 @@ for THEME in light dark; do
   sleep 2
   pull_refresh "$THEME-02b-pull"
   sleep 2
-  { tap_tab 1 3 && shot "$THEME-04-claude" 3; } || true
-  { tap_tab 2 3 && shot "$THEME-05-cursor" 3; } || true
   pull_refresh "$THEME-05b-pull-short-page"
   demo --ez resume_live_settings true
   shot "$THEME-06-settings" 5
@@ -163,9 +161,6 @@ adb shell input swipe $((W / 2)) $((H * 3 / 4)) $((W / 2)) $((H / 3)) 700; sleep
 adb shell input swipe $((W / 2)) $((H / 3)) $((W / 2)) $((H * 3 / 4)) 700; sleep 2
 tap_desc "More" || true; sleep 3
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap_tab 1 3 || true; sleep 3
-tap_tab 2 3 || true; sleep 3
-tap_tab 0 3 || true; sleep 3
 tap_desc "More" || true; sleep 3
 adb shell input keyevent KEYCODE_BACK; sleep 2
 wait "$REC" || true
