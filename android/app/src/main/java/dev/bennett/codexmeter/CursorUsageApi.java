@@ -97,6 +97,7 @@ public final class CursorUsageApi {
                     throw new Exception("Usage was received, but it could not be saved on this device.");
                 }
                 UsageHistoryRecorder.record(context, PROVIDER, snapshot);
+                EurRateStore.refresh(context);
                 CursorAlertNotifier.onCursorUsageUpdated(context, snapshot,
                         CursorUsageParser.onDemandUsedCents(usage.body));
                 DiagnosticLog.info(context, "refresh", "cursor_usage_refresh_succeeded",

@@ -28,8 +28,8 @@ public final class UsageWaveView extends View {
     private ValueAnimator animator;
     private Drawable icon;
     private String title = "";
-    private String resetTop = "";
-    private String resetBottom = "";
+    private String amount = "";
+    private String resetLine = "";
     private String pace = "";
     private int percent;
     private boolean warning;
@@ -51,25 +51,21 @@ public final class UsageWaveView extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
-    public void setUsage(String label, String reset, String paceEstimate, int usedPercent,
-            int iconRes, boolean invertedWave, boolean acceleratedWarning) {
-        title = label;
+    public void setUsage(String label, String spendLine, String reset, String paceEstimate,
+            int usedPercent, int iconRes, boolean invertedWave, boolean acceleratedWarning) {
+        title = CursorSpendText.title(label);
+        amount = spendLine == null ? "" : spendLine;
         percent = Math.max(0, Math.min(100, usedPercent));
         pace = paceEstimate == null ? "" : paceEstimate;
-        warning = acceleratedWarning || UsageDisplay.tone(percent) > 0;
+        warning = acceleratedWarning || UsageDisplay.tone(percent) >= 2;
         if (animator != null) {
             animator.setDuration(warning ? WARNING_WAVE_DURATION_MS : NORMAL_WAVE_DURATION_MS);
         }
         phaseOffset = invertedWave ? (float) Math.PI : 0f;
-        if (reset != null && reset.startsWith("Resets in ")) {
-            resetTop = "Resets in";
-            resetBottom = reset.substring("Resets in ".length());
-        } else {
-            resetTop = reset == null ? "" : reset;
-            resetBottom = "";
-        }
+        resetLine = CursorSpendText.singleReset(reset);
         icon = AppCompatResources.getDrawable(getContext(), iconRes);
-        String description = label + ", " + percent + " percent used. " + reset;
+        String description = title + (amount.isEmpty() ? "" : ", " + amount)
+                + ", " + percent + " percent used. " + resetLine;
         if (!pace.isEmpty()) description += ". " + pace.replace("Est.", "Estimated");
         if (warning) description += ". Accelerated usage warning";
         setContentDescription(description);
@@ -142,32 +138,34 @@ public final class UsageWaveView extends View {
         fillPath.close();
         int tone = UsageDisplay.tone(percent);
         fillPaint.setColor(tone >= 2 ? 0xFFE53935
-                : tone == 1 ? Ui.warning(dark)
-                : Ui.desaturatedAccent(getContext(), dark));
+                : tone == 1 ? 0xFFFF9F0A
+                : 0xFF34C759);
         canvas.drawPath(fillPath, fillPaint);
 
         int foreground = warning ? (dark ? 0xFFFFFFFF : 0xFF000000) : Ui.mainText(dark);
         titlePaint.setColor(foreground);
-        titlePaint.setTextSize(20f * density);
-        // Reset duration must match title/percent contrast (black light / white dark).
+        titlePaint.setTextSize(18f * density);
         resetPaint.setColor(foreground);
         resetPaint.setTextSize(13f * density);
         pacePaint.setColor(foreground);
         pacePaint.setTextSize(12.5f * density);
-        canvas.drawText(title, 12f * density, 34f * density, titlePaint);
-        if (!resetTop.isEmpty()) {
-            canvas.drawText(resetTop, 12f * density, 67f * density, resetPaint);
-            if (!resetBottom.isEmpty()) {
-                canvas.drawText(resetBottom, 12f * density, 87f * density, resetPaint);
-                if (!pace.isEmpty()) {
-                    float paceX = 18f * density
-                            + resetPaint.measureText(resetBottom);
-                    canvas.drawText("· " + pace, paceX, 87f * density, pacePaint);
-                }
-            }
-        } else if (!pace.isEmpty()) {
-            canvas.drawText(pace, 12f * density, 87f * density, pacePaint);
+        float textRight = getWidth() - 96f * density;
+        canvas.save();
+        canvas.clipRect(12f * density, 0f, textRight, getHeight());
+        canvas.drawText(title, 12f * density, 28f * density, titlePaint);
+        float next = 48f * density;
+        if (!amount.isEmpty()) {
+            resetPaint.setTextSize(13f * density);
+            canvas.drawText(amount, 12f * density, next, resetPaint);
+            next = 68f * density;
         }
+        if (!resetLine.isEmpty()) {
+            canvas.drawText(resetLine, 12f * density, Math.max(next, 86f * density), resetPaint);
+        }
+        if (!pace.isEmpty()) {
+            canvas.drawText("· " + pace, 12f * density, getHeight() - 8f * density, pacePaint);
+        }
+        canvas.restore();
         float rightCenter = getWidth() - 48f * density;
         if (icon != null) {
             int size = Math.round(36f * density);

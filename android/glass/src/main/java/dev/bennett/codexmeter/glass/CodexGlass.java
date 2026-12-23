@@ -320,8 +320,8 @@ public final class CodexGlass {
      */
     private static El meter(GlassModel.Card c, KTheme t, String key) {
         boolean dark = "dark".equals(t.scheme);
-        String fill = c.remaining <= 0.1 ? (dark ? "#ff453a" : "#ff3b30")
-                : c.remaining <= 0.25 ? (dark ? "#ff9f0a" : "#ff9500")
+        String fill = c.remaining >= 0.9 ? (dark ? "#ff453a" : "#ff3b30")
+                : c.remaining >= 0.7 ? (dark ? "#ff9f0a" : "#ff9500")
                 : (dark ? "#30d158" : "#34c759");
         String warn = dark ? "#ff9f0a" : "#c93400";
         double v = Math.max(0, Math.min(1, c.remaining));
@@ -332,25 +332,24 @@ public final class CodexGlass {
                                 Box(P.of("w", 30, "h", 30, "r", 8, "bg", tile(c.color), "align", "center",
                                         "justify", "center"),
                                         Icon(P.of("name", c.icon, "size", 19, "color", "#fff"))),
-                                Text(P.of("flex", 1, "size", 17, "weight", 600, "ls", -0.34, "lines", 1,
-                                        "color", t.pal.label), c.title),
-                                c.detail != null ? Text(P.of("size", 15, "ls", -0.2, "lines", 1,
-                                        "color", t.pal.label2), c.detail) : null),
-                        Row(P.of("mt", 12, "align", "end", "gap", 6),
+                                Box(P.of("flex", 1, "gap", 2),
+                                        Text(P.of("size", 17, "weight", 600, "ls", -0.34, "lines", 2,
+                                                "color", t.pal.label), c.title),
+                                        c.summary != null ? Text(P.of("size", 13, "lh", 17, "lines", 2,
+                                                "color", t.pal.label2), c.summary) : null)),
+                        Row(P.of("mt", 12, "align", "end"),
                                 Text(P.of("size", 34, "weight", 700, "ls", -1.19, "lh", 38.08, "tabular", true,
-                                        "color", t.pal.label), c.value),
-                                Text(P.of("flex", 1, "size", 17, "ls", -0.34, "mb", 5, "color", t.pal.label2),
-                                        "left")),
+                                        "color", t.pal.label), c.value)),
                         ProgressBar(P.of("mt", 12, "h", 8, "value", v, "color", fill)),
+                        c.detail != null ? Text(P.of("size", 13, "lh", 17, "lines", 2, "mt", 8,
+                                "color", t.pal.label2), c.detail) : null,
                         pace ? Row(P.of("mt", 14, "gap", 8, "align", "center"),
                                 Icon(P.of("name", c.fast ? "bolt" : "waveform", "size", 15,
                                         "color", c.fast ? warn : t.pal.label2)),
                                 Text(P.of("flex", 1, "size", 15, "ls", -0.2, "lines", 1,
                                         "color", c.fast ? warn : t.pal.label2), c.paceLabel),
                                 Text(P.of("size", 15, "weight", 600, "ls", -0.2, "lines", 1, "tabular", true,
-                                        "color", c.fast ? warn : t.pal.label), c.pace)) : null,
-                        !pace && c.summary != null ? Text(P.of("size", 13, "lh", 17.55, "lines", 3, "mt", 10,
-                                "color", c.fast ? warn : t.pal.label2), c.summary) : null));
+                                        "color", c.fast ? warn : t.pal.label), c.pace)) : null));
     }
 
     private static String tile(String color) {

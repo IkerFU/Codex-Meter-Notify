@@ -104,11 +104,11 @@ final class GlassCards {
         }
         for (String key : DashboardSections.resolveOrder(AppPreferences.getDashboardOrder(a), available)) {
             if (DashboardSections.FIVE_HOUR.equals(key)) {
-                out.add(meter(a, UsageProvider.CODEX, "5-hour", snapshot, snapshot.fiveHour, now));
+                out.add(meter(a, UsageProvider.CODEX, "5-hour", null, snapshot, snapshot.fiveHour, now));
             } else if (DashboardSections.WEEKLY.equals(key)) {
-                out.add(meter(a, UsageProvider.CODEX, "Weekly", snapshot, snapshot.weekly, now));
+                out.add(meter(a, UsageProvider.CODEX, "Weekly", null, snapshot, snapshot.weekly, now));
             } else if (DashboardSections.MONTHLY.equals(key)) {
-                out.add(meter(a, UsageProvider.CODEX, "Monthly", snapshot, snapshot.monthly, now));
+                out.add(meter(a, UsageProvider.CODEX, "Monthly", null, snapshot, snapshot.monthly, now));
             } else if (DashboardSections.SPEND_CONTROL.equals(key)) {
                 out.add(spendControl(a, snapshot, now));
             } else if (DashboardSections.USAGE_CREDITS.equals(key)) {
@@ -126,11 +126,13 @@ final class GlassCards {
                 for (UsageLimit limit : group) {
                     if (limit.primary != null) {
                         out.add(meter(a, UsageProvider.CODEX, MainActivity.limitTitle(limit) + " · "
-                                + MainActivity.cadenceLabel(limit.primary), snapshot, limit.primary, now));
+                                + MainActivity.cadenceLabel(limit.primary), limit, snapshot,
+                                limit.primary, now));
                     }
                     if (limit.secondary != null) {
                         out.add(meter(a, UsageProvider.CODEX, MainActivity.limitTitle(limit) + " · "
-                                + MainActivity.cadenceLabel(limit.secondary), snapshot, limit.secondary, now));
+                                + MainActivity.cadenceLabel(limit.secondary), limit, snapshot,
+                                limit.secondary, now));
                     }
                 }
             }
@@ -179,12 +181,12 @@ final class GlassCards {
             for (String key : DashboardSections.resolveOrder(
                     ProviderPreferences.getDashboardOrder(a, target), available)) {
                 if (DashboardSections.FIVE_HOUR.equals(key)) {
-                    out.add(meter(a, target, MainActivity.cadenceLabel(snapshot.fiveHour), snapshot,
-                            snapshot.fiveHour, now));
+                    out.add(meter(a, target, MainActivity.cadenceLabel(snapshot.fiveHour), null,
+                            snapshot, snapshot.fiveHour, now));
                 } else if (DashboardSections.WEEKLY.equals(key)) {
-                    out.add(meter(a, target, "Weekly", snapshot, snapshot.weekly, now));
+                    out.add(meter(a, target, "Weekly", null, snapshot, snapshot.weekly, now));
                 } else if (DashboardSections.MONTHLY.equals(key)) {
-                    out.add(meter(a, target, "Monthly", snapshot, snapshot.monthly, now));
+                    out.add(meter(a, target, "Monthly", null, snapshot, snapshot.monthly, now));
                 } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
                     out.add(history(a, target, snapshot));
                 } else if (DashboardSections.RESET_CREDITS.equals(key)) {
@@ -198,12 +200,12 @@ final class GlassCards {
                     if (limit.primary != null) {
                         out.add(meter(a, target, cadence ? MainActivity.limitTitle(limit) + " · "
                                 + MainActivity.cadenceLabel(limit.primary) : limit.displayName(),
-                                snapshot, limit.primary, now));
+                                limit, snapshot, limit.primary, now));
                     }
                     if (limit.secondary != null) {
                         out.add(meter(a, target, cadence ? MainActivity.limitTitle(limit) + " · "
                                 + MainActivity.cadenceLabel(limit.secondary) : limit.displayName(),
-                                snapshot, limit.secondary, now));
+                                limit, snapshot, limit.secondary, now));
                     }
                 }
             }
@@ -222,19 +224,21 @@ final class GlassCards {
 
     /** A usage window, as the One UI wave card shows it. */
     private static Card meter(MainActivity a, UsageProvider provider, String label,
-            UsageSnapshot snapshot, UsageWindow window, long now) {
+            UsageLimit limit, UsageSnapshot snapshot, UsageWindow window, long now) {
         Card c = new Card(Card.Kind.METER);
-        String reset = UsageFormat.reset(a, window, WidgetOptions.RESET_RELATIVE,
-                snapshot.fetchedAtMillis, now);
-        String detail = reset.isEmpty() ? null : "Resets " + reset;
+        String reset = CursorSpendText.singleReset(UsageFormat.reset(a, window,
+                WidgetOptions.RESET_RELATIVE, snapshot.fetchedAtMillis, now));
+        String detail = reset.isEmpty() ? null : reset;
         long resetAt = window.effectiveResetAtMillis(snapshot.fetchedAtMillis);
         if (window.showsResetCountdown() && resetAt > 0L && resetAt <= now) {
-            // Saved numbers from before this window reset: show it refilled until a refresh confirms.
             window = new UsageWindow(0, window.windowSeconds, 0L, 0L);
             detail = "Reset passed · refresh to update";
         }
         int percent = UsageDisplay.usedPercent(window);
-        c.title = label;
+        c.title = CursorSpendText.title(label);
+        c.summary = CursorSpendText.amountLine(label,
+                limit == null ? "" : limit.meteredFeature, EurRateStore.cached(a));
+        if (c.summary != null && c.summary.isEmpty()) c.summary = null;
         c.value = percent + "% used";
         c.remaining = percent / 100.0;
         boolean daily = window.windowSeconds >= 86_400L;

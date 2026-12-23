@@ -80,6 +80,8 @@ public final class ParserSelfTest {
         testUsedPercentDisplay();
         testCursorWidgetMeters();
         testCursorOnlyProviders();
+        testCursorNotificationStatus();
+        testCursorSpendText();
         testCursorAuth();
         System.out.println("All parser, updater, OAuth, onboarding, and widget-option self-tests passed.");
     }
@@ -3027,9 +3029,10 @@ public final class ParserSelfTest {
                         && snapshot.additionalLimits.get(1).primary.usedPercent == 15,
                 "Other Models pool percent");
         UsageLimit onDemand = snapshot.additionalLimits.get(2);
-        check("On-demand ($3 of $10)".equals(onDemand.name)
+        check("On-demand".equals(onDemand.name)
+                        && "usd:300:1000".equals(onDemand.meteredFeature)
                         && onDemand.primary.usedPercent == 30 && !onDemand.limitReached,
-                "Cursor individual on-demand cap wins over the team pool, in dollars");
+                "Cursor individual on-demand cap wins over the team pool, in cents");
         check(!snapshot.limitReached && snapshot.allowed, "Cursor snapshot not limited");
         check(UsageSnapshot.fromJson(snapshot.toJson()).monthly.usedPercent == 25,
                 "Cursor snapshot survives the cache round-trip");
@@ -3043,7 +3046,8 @@ public final class ParserSelfTest {
                         == 1_794_355_200L,
                 "Cursor percent from includedSpend/limit with epoch-ms strings");
         check(computed.additionalLimits.size() == 1
-                        && "Team on-demand ($50 of $50)".equals(computed.additionalLimits.get(0).name)
+                        && "Team on-demand".equals(computed.additionalLimits.get(0).name)
+                        && "usd:5000:5000".equals(computed.additionalLimits.get(0).meteredFeature)
                         && computed.additionalLimits.get(0).limitReached,
                 "Cursor team pool on-demand fallback");
         check(computed.limitReached, "Cursor plan and on-demand both spent -> limited");
@@ -3072,8 +3076,8 @@ public final class ParserSelfTest {
                         && "Grok Models".equals(weeklyPlan.additionalLimits.get(0).name)
                         && weeklyPlan.additionalLimits.get(0).primary.usedPercent == 100
                         && "Other Models".equals(weeklyPlan.additionalLimits.get(1).name)
-                        && "Additional usage ($5 of $20)".equals(
-                                weeklyPlan.additionalLimits.get(2).name),
+                        && "Additional usage".equals(weeklyPlan.additionalLimits.get(2).name)
+                        && "usd:500:2000".equals(weeklyPlan.additionalLimits.get(2).meteredFeature),
                 "Cursor current plan shows Grok Models, Other Models, and additional usage");
         UsageSnapshot empty = CursorUsageParser.parse("{\"enabled\":false}", "", 1L);
         check(empty.monthly == null && empty.additionalLimits.isEmpty(),
@@ -3303,6 +3307,55 @@ public final class ParserSelfTest {
         check(CursorUsageAlerts.shouldAlert(true, true, "reset:1", ""),
                 "Cursor alerts can fire without any Codex session");
         System.out.println("Cursor-only provider defaults and alert evaluation verified.");
+    }
+
+    private static void testCursorNotificationStatus() {
+        String off = CursorNotificationStatus.rootSummary(false, 80, false, 90, false);
+        check("Cursor alerts off".equals(off), "no Cursor alerts is not the Codex Off label");
+        check(!off.contains("%"), "root summary has no percent marker");
+        String on = CursorNotificationStatus.rootSummary(true, 80, true, 90, true);
+        check("On · included 80 · Grok Bot 90 · on-demand".equals(on),
+                "root summary lists enabled Cursor and Grok Bot alerts");
+        check(!on.contains("%"), "enabled summary has no percent marker");
+        String threshold = CursorNotificationStatus.thresholdSummary(80);
+        check("80 percent used".equals(threshold), "threshold summary avoids a percent sign");
+        try {
+            String.format(java.util.Locale.US, threshold, "80%");
+            String.format(java.util.Locale.US, on, "Included");
+        } catch (RuntimeException exception) {
+            throw new AssertionError("notification summaries must survive ListPreference formatting",
+                    exception);
+        }
+        System.out.println("Cursor notification status: summaries stay open and match alert state.");
+    }
+
+    private static void testCursorSpendText() {
+        String legacy = "Team on-demand ($387.81 of $880)";
+        check("Team on-demand".equals(CursorSpendText.title(legacy)),
+                "on-demand title drops the amount");
+        check("USD $387.81 of $880".equals(CursorSpendText.amountLine(legacy, "", Double.NaN)),
+                "without a rate the amount stays labeled USD");
+        String eur = CursorSpendText.amountLine(legacy, "", 0.92d);
+        check(eur.startsWith("€") && eur.contains(" of €") && !eur.contains("$"),
+                "a USD to EUR rate converts both ends");
+        check("€356.79 of €809.60".equals(
+                CursorSpendText.amountLine("", "usd:38781:88000", 0.92d)),
+                "stored cents convert to euros");
+        check("Resets in 2d 16h".equals(CursorSpendText.singleReset("Resets Resets in 2d 16h")),
+                "a doubled Resets prefix is collapsed");
+        UsageWindow weekly = new UsageWindow(1, 7L * 24L * 3600L, 0L, 1_700_000_000L);
+        long now = (1_700_000_000L - (6L * 24L * 3600L + 16L * 3600L)) * 1000L;
+        check("Resets in 6d 16h".equals(CursorSpendText.resetCountdown(weekly, now, now)),
+                "each widget bar can show its own reset");
+        check("#34c759".equals(CursorSpendText.usedColor(1, false)),
+                "1 percent used is calm green, not critical red");
+        check("#ff3b30".equals(CursorSpendText.usedColor(90, false)),
+                "90 percent used is red");
+        check(Math.abs(CursorSpendText.eurPerUsd(
+                "{\"rates\":{\"EUR\":0.92}}") - 0.92d) < 0.0001d,
+                "Frankfurter EUR rate parses");
+        check(Double.isNaN(CursorSpendText.eurPerUsd("{}")), "a body without a rate is unset");
+        System.out.println("Cursor spend text: EUR, reset, and used-percent color verified.");
     }
 
     private static void check(boolean condition, String name) {

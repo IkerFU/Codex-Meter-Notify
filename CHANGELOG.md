@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Team on-demand spend shows the full amount on its own line in both dashboard styles, in euros when a USD→EUR rate is available. Reset text no longer repeats, and low used-% stays green.
+- The large widget shows a reset countdown on each of Grok Bot, Grok Models, and Other Models.
+- Settings hides Reset credits. Notifications shows Cursor / Grok Bot alert state in both One UI and Liquid Glass.
+- Settings → Notifications opens the Cursor / Grok Bot alert screen instead of closing back to usage. The row shows the Cursor alert state instead of Codex's Off label.
 - This Android fork now opens straight into Cursor / Grok Build. Other providers are hidden from onboarding, tabs, settings, and widgets.
 - Dashboard cards and widgets show percent used (0% unused through 100% exhausted), with amber and red as usage climbs.
 - The large home-screen widget shows Grok Bot, Grok Models, and Other Models with used-% bars, reset countdown, and on-demand spend when present.
