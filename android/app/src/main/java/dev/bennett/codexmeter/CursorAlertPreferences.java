@@ -10,9 +10,15 @@ public final class CursorAlertPreferences {
     private static final String KEY_INCLUDED_THRESHOLD = "included_threshold";
     private static final String KEY_GROK_ENABLED = "grok_enabled";
     private static final String KEY_GROK_THRESHOLD = "grok_threshold";
+    private static final String KEY_GROK_MODELS_ENABLED = "grok_models_enabled";
+    private static final String KEY_GROK_MODELS_THRESHOLD = "grok_models_threshold";
+    private static final String KEY_OTHER_MODELS_ENABLED = "other_models_enabled";
+    private static final String KEY_OTHER_MODELS_THRESHOLD = "other_models_threshold";
     private static final String KEY_ON_DEMAND_ENABLED = "on_demand_enabled";
     private static final String KEY_INCLUDED_CYCLE = "included_cycle";
     private static final String KEY_GROK_CYCLE = "grok_cycle";
+    private static final String KEY_GROK_MODELS_CYCLE = "grok_models_cycle";
+    private static final String KEY_OTHER_MODELS_CYCLE = "other_models_cycle";
     private static final String KEY_ON_DEMAND_CYCLE = "on_demand_cycle";
     private static final String KEY_ON_DEMAND_CENTS = "on_demand_cents";
 
@@ -59,6 +65,42 @@ public final class CursorAlertPreferences {
                 CursorUsageAlerts.normalizeThreshold(threshold)).apply();
     }
 
+    public static boolean grokModelsEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_GROK_MODELS_ENABLED, false);
+    }
+
+    public static void setGrokModelsEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_GROK_MODELS_ENABLED, enabled).apply();
+    }
+
+    public static int grokModelsThreshold(Context context) {
+        return CursorUsageAlerts.normalizeThreshold(
+                prefs(context).getInt(KEY_GROK_MODELS_THRESHOLD, CursorUsageAlerts.DEFAULT_THRESHOLD));
+    }
+
+    public static void setGrokModelsThreshold(Context context, int threshold) {
+        prefs(context).edit().putInt(KEY_GROK_MODELS_THRESHOLD,
+                CursorUsageAlerts.normalizeThreshold(threshold)).apply();
+    }
+
+    public static boolean otherModelsEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_OTHER_MODELS_ENABLED, false);
+    }
+
+    public static void setOtherModelsEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_OTHER_MODELS_ENABLED, enabled).apply();
+    }
+
+    public static int otherModelsThreshold(Context context) {
+        return CursorUsageAlerts.normalizeThreshold(prefs(context).getInt(
+                KEY_OTHER_MODELS_THRESHOLD, CursorUsageAlerts.DEFAULT_THRESHOLD));
+    }
+
+    public static void setOtherModelsThreshold(Context context, int threshold) {
+        prefs(context).edit().putInt(KEY_OTHER_MODELS_THRESHOLD,
+                CursorUsageAlerts.normalizeThreshold(threshold)).apply();
+    }
+
     public static boolean onDemandEnabled(Context context) {
         return prefs(context).getBoolean(KEY_ON_DEMAND_ENABLED, false);
     }
@@ -68,7 +110,8 @@ public final class CursorAlertPreferences {
     }
 
     public static boolean anyEnabled(Context context) {
-        return includedEnabled(context) || grokEnabled(context) || onDemandEnabled(context);
+        return includedEnabled(context) || grokEnabled(context) || grokModelsEnabled(context)
+                || otherModelsEnabled(context) || onDemandEnabled(context);
     }
 
     static String lastCycle(Context context, String kind) {
@@ -90,6 +133,8 @@ public final class CursorAlertPreferences {
 
     private static String cyclePref(String kind) {
         if (CursorUsageAlerts.KIND_GROK_BOT.equals(kind)) return KEY_GROK_CYCLE;
+        if (CursorUsageAlerts.KIND_GROK_MODELS.equals(kind)) return KEY_GROK_MODELS_CYCLE;
+        if (CursorUsageAlerts.KIND_OTHER_MODELS.equals(kind)) return KEY_OTHER_MODELS_CYCLE;
         if (CursorUsageAlerts.KIND_ON_DEMAND.equals(kind)) return KEY_ON_DEMAND_CYCLE;
         return KEY_INCLUDED_CYCLE;
     }

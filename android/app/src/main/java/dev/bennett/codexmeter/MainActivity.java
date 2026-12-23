@@ -208,6 +208,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             applyEnabledProviders();
             handleLaunchIntent(getIntent());
             rebuild();
+            CursorAlertNotifier.evaluateCached(this);
             return;
         }
         String appTheme = AppPreferences.getAppTheme(this);
@@ -221,6 +222,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             handleLaunchIntent(getIntent());
             rebuild();
         }
+        CursorAlertNotifier.evaluateCached(this);
     }
 
     @Override // android.app.Activity
@@ -246,6 +248,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             AppPreferences.setSchedulerError(this, "App update receiver: " + safeMessage(e));
         }
         rebuild();
+        CursorAlertNotifier.evaluateCached(this);
         if (this.launchSignInRequested) {
             this.launchSignInRequested = false;
             startOrContinueSignIn(this.launchSignInProvider);
@@ -809,8 +812,11 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         card.setPadding(0, 0, 0, 0);
         card.setMinimumHeight(Ui.dp(this, 103.0f));
         long now = System.currentTimeMillis();
-        String reset = CursorSpendText.singleReset(UsageFormat.reset(this, window,
-                WidgetOptions.RESET_RELATIVE, snapshot.fetchedAtMillis, now));
+        String reset = CursorSpendText.resetCountdown(window, snapshot.fetchedAtMillis, now);
+        if (reset.isEmpty()) {
+            reset = CursorSpendText.singleReset(UsageFormat.reset(this, window,
+                    WidgetOptions.RESET_RELATIVE, snapshot.fetchedAtMillis, now));
+        }
         long resetAt = window.effectiveResetAtMillis(snapshot.fetchedAtMillis);
         if (window.showsResetCountdown() && resetAt > 0L && resetAt <= now) {
             // The saved numbers are from before this window reset. Show it refilled until the
@@ -820,9 +826,9 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         }
         UsagePace.Assessment pace = UsagePacePreferences.assess(this, this.provider, snapshot,
                 window, now);
-        UsageWaveView wave = new UsageWaveView(this);
         String spend = CursorSpendText.amountLine(label,
                 limit == null ? "" : limit.meteredFeature, EurRateStore.cached(this));
+        UsageWaveView wave = new UsageWaveView(this);
         wave.setUsage(label, spend, reset, UsageFormat.estimatedRemaining(pace),
                 UsageDisplay.usedPercent(window),
                 window.windowSeconds >= 86_400L
@@ -1522,11 +1528,13 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
                             snapshot, snapshot.fiveHour, inverted));
                     inverted = !inverted;
                 } else if (DashboardSections.WEEKLY.equals(key)) {
-                    addDashboardCard(column, buildMetricCard("Weekly",
+                    addDashboardCard(column, buildMetricCard(
+                            target == UsageProvider.CURSOR ? "Included usage" : "Weekly",
                             snapshot, snapshot.weekly, inverted));
                     inverted = !inverted;
                 } else if (DashboardSections.MONTHLY.equals(key)) {
-                    addDashboardCard(column, buildMetricCard("Monthly",
+                    addDashboardCard(column, buildMetricCard(
+                            target == UsageProvider.CURSOR ? "Included usage" : "Monthly",
                             snapshot, snapshot.monthly, inverted));
                     inverted = !inverted;
                 } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
@@ -1541,14 +1549,14 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
                     if (limit.primary != null) {
                         addDashboardCard(column, buildLimitCard(limit, cadence
                                         ? limitTitle(limit) + " · " + cadenceLabel(limit.primary)
-                                        : limit.displayName(),
+                                        : CursorSpendText.cardTitle(limit),
                                 snapshot, limit.primary, inverted));
                         inverted = !inverted;
                     }
                     if (limit.secondary != null) {
                         addDashboardCard(column, buildLimitCard(limit, cadence
                                         ? limitTitle(limit) + " · " + cadenceLabel(limit.secondary)
-                                        : limit.displayName(),
+                                        : CursorSpendText.cardTitle(limit),
                                 snapshot, limit.secondary, inverted));
                         inverted = !inverted;
                     }

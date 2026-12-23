@@ -30,12 +30,16 @@ public final class CursorUsageApi {
             if (!CursorApi.isRefreshDue(System.currentTimeMillis(),
                     cached == null ? 0L : cached.fetchedAtMillis,
                     userRequested ? STALE_AFTER_MILLIS : CursorApi.BACKGROUND_INTERVAL_MILLIS)) {
+                // A skipped fetch must still re-check thresholds. Usage can already be over
+                // the alert line from the last successful refresh.
+                CursorAlertNotifier.evaluateCached(context);
                 return;
             }
             refreshAndCache(context);
         } catch (Exception exception) {
             DiagnosticLog.warn(context, "scheduler", "cursor_background_refresh_failed",
                     "error", exception.getClass().getSimpleName());
+            CursorAlertNotifier.evaluateCached(context);
         }
     }
 

@@ -80,6 +80,8 @@ public final class ParserSelfTest {
         testUsedPercentDisplay();
         testCursorWidgetMeters();
         testCursorOnlyProviders();
+        testCursorSpendAndResetCopy();
+        testCursorRefreshAlerts();
         testCursorNotificationStatus();
         testCursorSpendText();
         testCursorAuth();
@@ -3294,7 +3296,94 @@ public final class ParserSelfTest {
                 "Other Models widget meter reads used percent");
         check(CursorWidgetMeters.usedPercent(null, CursorWidgetMeters.GROK_BOT) == -1,
                 "missing snapshot leaves the meter blank");
+        check(CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_BOT)
+                        .primary.showsResetCountdown(),
+                "Grok Bot widget bar keeps its own reset timestamp");
+        check(CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_MODELS)
+                        .primary.showsResetCountdown(),
+                "Grok Models widget bar keeps its own reset timestamp");
+        check(CursorWidgetMeters.find(snapshot, CursorWidgetMeters.OTHER_MODELS)
+                        .primary.showsResetCountdown(),
+                "Other Models widget bar keeps its own reset timestamp");
+        long grokBotReset = CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_BOT)
+                .primary.resetAtEpochSeconds;
+        long grokModelsReset = CursorWidgetMeters.find(snapshot, CursorWidgetMeters.GROK_MODELS)
+                .primary.resetAtEpochSeconds;
+        long otherModelsReset = CursorWidgetMeters.find(snapshot, CursorWidgetMeters.OTHER_MODELS)
+                .primary.resetAtEpochSeconds;
+        check(grokBotReset > 0L && grokModelsReset > 0L && otherModelsReset > 0L,
+                "each widget bar has a reset epoch");
+        check(grokModelsReset == otherModelsReset,
+                "Grok Models and Other Models share the billing-cycle reset");
+        check(grokBotReset != grokModelsReset,
+                "Grok Bot keeps a weekly reset independent of the billing-cycle pools");
         System.out.println("Cursor large widget: three used-% meters verified.");
+    }
+
+    private static void testCursorSpendAndResetCopy() throws Exception {
+        check("Team on-demand".equals(CursorSpendText.title("Team on-demand ($50 of $50)")),
+                "on-demand card title drops the parenthetical amount");
+        check("€46 of €46".equals(CursorSpendText.amountLine(
+                        "Team on-demand ($50 of $50)", "", 0.92d)),
+                "cached EUR rate converts both ends of the spend line");
+        check("USD $50 of $50".equals(CursorSpendText.amountLine(
+                        "Team on-demand ($50 of $50)", "usd:5000:5000", Double.NaN)),
+                "missing EUR rate keeps an explicit USD label");
+        check("Resets in 2d 16h".equals(CursorSpendText.singleReset("Resets Resets in 2d 16h")),
+                "dashboard reset copy is not doubled");
+        UsageWindow window = new UsageWindow(42, 604800L, 0L, 1_797_811_200L);
+        long now = 1_797_811_200_000L - ((2L * 24L + 16L) * 60L * 60L * 1000L);
+        check("Resets in 2d 16h".equals(CursorSpendText.resetCountdown(window, now, now)),
+                "each bar can show its own reset countdown");
+        check("2d 16h".equals(CursorSpendText.resetShort(window, now, now)),
+                "compact widget rows keep a short per-bar countdown");
+        check("#34c759".equals(CursorSpendText.usedColor(10, false)),
+                "under 70 percent used stays green");
+        check("#ff9500".equals(CursorSpendText.usedColor(70, false)),
+                "70 percent used is amber");
+        check("#ff3b30".equals(CursorSpendText.usedColor(90, false)),
+                "90 percent used is red");
+        check("80 percent used".equals(CursorNotificationStatus.thresholdSummary(80)),
+                "threshold summaries avoid a lone percent sign");
+        check("Cursor alerts off".equals(CursorNotificationStatus.rootSummary(
+                        false, 80, false, 80, false, 80, false, 80, false)),
+                "notification settings report when Cursor alerts are off");
+        System.out.println("Cursor spend, reset copy, and used-percent colors verified.");
+    }
+
+    private static void testCursorRefreshAlerts() throws Exception {
+        UsageSnapshot snapshot = CursorUsageParser.parse(
+                "{\"billingCycleStart\":\"1791676800000\",\"billingCycleEnd\":\"1792281600000\","
+                        + "\"planUsage\":{\"totalPercentUsed\":85,\"autoPercentUsed\":91,"
+                        + "\"apiPercentUsed\":40}}",
+                "Premium", 1L);
+        UsageLimit grok = CursorSandUsageParser.parseLimit(
+                "{\"usagePercent\":88,\"hasNonZeroIncludedLimit\":true,"
+                        + "\"nextResetTimestampUtc\":\"2026-12-21T00:00:00Z\"}");
+        snapshot = CursorUsageParser.withExtraLimit(snapshot, grok);
+        check(CursorUsageAlerts.shouldFirePercentAlert(true,
+                        CursorUsageAlerts.includedWindow(snapshot), 80, ""),
+                "a real refresh alerts when included usage crosses the threshold");
+        check(CursorUsageAlerts.shouldFirePercentAlert(true,
+                        CursorUsageAlerts.grokBotWindow(snapshot), 80, ""),
+                "a real refresh alerts when Grok Bot usage crosses the threshold");
+        check(CursorUsageAlerts.shouldFirePercentAlert(true,
+                        CursorUsageAlerts.grokModelsWindow(snapshot), 90, ""),
+                "a real refresh alerts when Grok Models usage crosses the threshold");
+        check(!CursorUsageAlerts.shouldFirePercentAlert(true,
+                        CursorUsageAlerts.otherModelsWindow(snapshot), 80, ""),
+                "Other Models stays quiet below its threshold");
+        check(!CursorUsageAlerts.shouldFirePercentAlert(false,
+                        CursorUsageAlerts.grokBotWindow(snapshot), 80, ""),
+                "disabled Grok Bot alerts do not fire after a refresh");
+        String cycle = CursorUsageAlerts.cycleKey(CursorUsageAlerts.grokBotWindow(snapshot));
+        check(!CursorUsageAlerts.shouldFirePercentAlert(true,
+                        CursorUsageAlerts.grokBotWindow(snapshot), 80, cycle),
+                "the same reset cycle is not alerted twice");
+        check(!CursorUsageAlerts.percentReached(
+                        CursorUsageAlerts.grokBotWindow(snapshot).remainingPercent(), 80),
+                "alerts use percent used, not percent remaining");
+        System.out.println("Cursor refresh alerts: used-% thresholds for every meter verified.");
     }
 
     private static void testCursorOnlyProviders() {
@@ -3310,11 +3399,14 @@ public final class ParserSelfTest {
     }
 
     private static void testCursorNotificationStatus() {
-        String off = CursorNotificationStatus.rootSummary(false, 80, false, 90, false);
+        String off = CursorNotificationStatus.rootSummary(
+                false, 80, false, 90, false, 80, false, 80, false);
         check("Cursor alerts off".equals(off), "no Cursor alerts is not the Codex Off label");
         check(!off.contains("%"), "root summary has no percent marker");
-        String on = CursorNotificationStatus.rootSummary(true, 80, true, 90, true);
-        check("On · included 80 · Grok Bot 90 · on-demand".equals(on),
+        String on = CursorNotificationStatus.rootSummary(
+                true, 80, true, 90, true, 80, true, 90, true);
+        check("On · included 80 · Grok Bot 90 · Grok Models 80 · Other Models 90 · on-demand"
+                        .equals(on),
                 "root summary lists enabled Cursor and Grok Bot alerts");
         check(!on.contains("%"), "enabled summary has no percent marker");
         String threshold = CursorNotificationStatus.thresholdSummary(80);

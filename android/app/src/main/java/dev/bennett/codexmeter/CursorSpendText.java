@@ -4,20 +4,28 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * Team on-demand copy shared by the One UI wave cards and the Liquid Glass cards.
- * Cursor reports spend in USD cents. A cached USD→EUR rate turns that into euros;
- * without a rate the line stays explicitly labeled USD.
+ * Shared copy for Cursor / Grok Build cards and widgets. Cursor reports spend in USD cents.
+ * A cached USD→EUR rate turns that into euros; without a rate the line stays labeled USD.
  */
 public final class CursorSpendText {
     private CursorSpendText() {
     }
 
-    /** Short card title, without the parenthetical amount. */
+    /** Short card title, without a parenthetical amount. */
     public static String title(String displayName) {
         if (displayName == null) return "";
         int paren = displayName.indexOf(" (");
         String title = paren > 0 ? displayName.substring(0, paren) : displayName;
         return title.trim();
+    }
+
+    public static String cardTitle(UsageLimit limit) {
+        if (limit == null) return "";
+        return title(limit.displayName());
+    }
+
+    public static boolean isOnDemand(UsageLimit limit) {
+        return limit != null && (CursorUsageParser.LIMIT_ID_PREFIX + "on_demand").equals(limit.id);
     }
 
     /**
@@ -37,6 +45,11 @@ public final class CursorSpendText {
         return centsFromParenthetical(displayName);
     }
 
+    public static long[] usdCents(UsageLimit limit) {
+        if (limit == null) return null;
+        return usdCents(limit.name, limit.meteredFeature);
+    }
+
     /**
      * Spend line. {@code eurPerUsd} is euros per one US dollar; NaN or ≤ 0 keeps a USD label.
      */
@@ -50,13 +63,21 @@ public final class CursorSpendText {
                 + " of " + money("€", Math.round(cents[1] * eurPerUsd));
     }
 
+    public static String amountLine(UsageLimit limit, double eurPerUsd) {
+        if (limit == null) return "";
+        return amountLine(limit.name, limit.meteredFeature, eurPerUsd);
+    }
+
     /** One reset phrase. Drops a doubled "Resets Resets". */
     public static String singleReset(String reset) {
         if (reset == null) return "";
         String text = reset.trim();
         while (text.startsWith("Resets Resets")) {
-            text = text.substring("Resets ".length());
+            text = text.substring("Resets ".length()).trim();
         }
+        if (text.startsWith("Resets ")) return text;
+        if (text.isEmpty()) return "";
+        if ("now".equals(text) || text.startsWith("in ")) return "Resets " + text;
         return text;
     }
 
@@ -66,13 +87,21 @@ public final class CursorSpendText {
         long resetAt = window.effectiveResetAtMillis(fetchedAtMillis);
         if (resetAt <= 0L) return "";
         if (resetAt <= nowMillis) return "Resets now";
-        long minutes = (resetAt - nowMillis) / 60000L;
+        long minutes = Math.max(1L, (resetAt - nowMillis + 59999L) / 60000L);
         long days = minutes / 1440L;
         long hours = (minutes % 1440L) / 60L;
         long mins = minutes % 60L;
         if (days > 0L) return "Resets in " + days + "d " + hours + "h";
         if (hours > 0L) return "Resets in " + hours + "h " + mins + "m";
-        return "Resets in " + Math.max(1L, mins) + "m";
+        return "Resets in " + mins + "m";
+    }
+
+    /** Compact countdown for a short widget row, e.g. "6d 16h". */
+    public static String resetShort(UsageWindow window, long fetchedAtMillis, long nowMillis) {
+        String full = resetCountdown(window, fetchedAtMillis, nowMillis);
+        if (full.startsWith("Resets in ")) return full.substring("Resets in ".length());
+        if ("Resets now".equals(full)) return "now";
+        return full;
     }
 
     /** Frankfurter {@code rates.EUR}. NaN when the body is not a rate. */
@@ -94,6 +123,13 @@ public final class CursorSpendText {
         if (tone >= 2) return dark ? "#ff453a" : "#ff3b30";
         if (tone == 1) return dark ? "#ff9f0a" : "#ff9500";
         return dark ? "#30d158" : "#34c759";
+    }
+
+    public static int usedColorInt(int usedPercent) {
+        int tone = UsageDisplay.tone(usedPercent);
+        if (tone >= 2) return 0xFFE53935;
+        if (tone == 1) return 0xFFFF9F0A;
+        return 0xFF34C759;
     }
 
     private static long[] centsFromParenthetical(String displayName) {

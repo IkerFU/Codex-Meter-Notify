@@ -136,10 +136,7 @@ public final class UsageWaveView extends View {
         }
         fillPath.lineTo(0, getHeight());
         fillPath.close();
-        int tone = UsageDisplay.tone(percent);
-        fillPaint.setColor(tone >= 2 ? 0xFFE53935
-                : tone == 1 ? 0xFFFF9F0A
-                : 0xFF34C759);
+        fillPaint.setColor(CursorSpendText.usedColorInt(percent));
         canvas.drawPath(fillPath, fillPaint);
 
         int foreground = warning ? (dark ? 0xFFFFFFFF : 0xFF000000) : Ui.mainText(dark);
@@ -152,7 +149,8 @@ public final class UsageWaveView extends View {
         float textRight = getWidth() - 96f * density;
         canvas.save();
         canvas.clipRect(12f * density, 0f, textRight, getHeight());
-        canvas.drawText(title, 12f * density, 28f * density, titlePaint);
+        canvas.drawText(ellipsize(title, titlePaint, textRight - 12f * density),
+                12f * density, 28f * density, titlePaint);
         float next = 48f * density;
         if (!amount.isEmpty()) {
             resetPaint.setTextSize(13f * density);
@@ -181,5 +179,16 @@ public final class UsageWaveView extends View {
         percentPaint.setTextSize(11f * density);
         canvas.drawText("used", rightCenter, 94f * density, percentPaint);
         percentPaint.setTextSize(22f * density);
+    }
+
+    private static String ellipsize(String text, Paint paint, float maxWidth) {
+        if (text == null) return "";
+        if (maxWidth <= 0f || paint.measureText(text) <= maxWidth) return text;
+        String ellipsis = "…";
+        int end = text.length();
+        while (end > 0 && paint.measureText(text.substring(0, end) + ellipsis) > maxWidth) {
+            end--;
+        }
+        return end <= 0 ? ellipsis : text.substring(0, end) + ellipsis;
     }
 }
