@@ -11,11 +11,9 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 
-/** Posts and deduplicates Codex usage, reset-time, and reset-credit notifications. */
+/** Posts Cursor usage, reset-time, and surprise-refill notifications. */
 public final class ResetNotificationManager {
     private static final String CHANNEL_ALARM = "codex_reset_alarm";
     private static final String CHANNEL_NOTIFY = "codex_reset_notify";
@@ -24,9 +22,6 @@ public final class ResetNotificationManager {
     private static final String KEY_FIVE_HOUR_WINDOW = "low_five_hour_window";
     private static final String KEY_WEEKLY_WINDOW = "low_weekly_window";
     private static final String KEY_MONTHLY_WINDOW = "low_monthly_window";
-    private static final String KEY_CREDIT_COUNT = "known_reset_credit_count";
-    private static final String KEY_CREDIT_EXPIRY_ANNOUNCED =
-            "reset_credit_expiry_announced";
     private static final String KEY_USER_RESET_FIVE_HOUR_UNTIL = "user_reset_five_hour_until";
     private static final String KEY_USER_RESET_WEEKLY_UNTIL = "user_reset_weekly_until";
     private static final String KEY_USER_RESET_MONTHLY_UNTIL = "user_reset_monthly_until";
@@ -38,16 +33,10 @@ public final class ResetNotificationManager {
     private static final int NOTIFICATION_LOW_FIVE_HOUR = 74505;
     private static final int NOTIFICATION_LOW_WEEKLY = 74507;
     private static final int NOTIFICATION_LOW_MONTHLY = 74508;
-    private static final int NOTIFICATION_NEW_CREDIT = 74509;
-    private static final int NOTIFICATION_CREDIT_EXPIRY_BASE = 74600;
-    private static final int NOTIFICATION_CREDIT_AUTO_APPLY = 74516;
-    private static final int NOTIFICATION_CREDIT_LOW_USAGE = 74517;
-    private static final int NOTIFICATION_CLAUDE_SAVED_RESET = 74518;
     private static final int NOTIFICATION_REFILL_FIVE_HOUR = 74511;
     private static final int NOTIFICATION_REFILL_WEEKLY = 74512;
     private static final int NOTIFICATION_REFILL_BOTH = 74513;
     private static final int NOTIFICATION_REFILL_MONTHLY = 74514;
-    private static final Object EXPIRY_STATE_LOCK = new Object();
 
     private ResetNotificationManager() {
     }
@@ -71,7 +60,6 @@ public final class ResetNotificationManager {
         if (!ResetAlertPreferences.METRIC_FIVE_HOUR.equals(metric)) {
             notifyLowWindow(context, snapshot.weekly, snapshot.fetchedAtMillis,
                     "Weekly", KEY_WEEKLY_WINDOW, NOTIFICATION_LOW_WEEKLY);
-            // The monthly free-tier window rides on the same long-cadence metric as weekly.
             notifyLowWindow(context, snapshot.monthly, snapshot.fetchedAtMillis,
                     "Monthly", KEY_MONTHLY_WINDOW, NOTIFICATION_LOW_MONTHLY);
         }
@@ -80,54 +68,6 @@ public final class ResetNotificationManager {
         }
     }
 
-    public static void onResetCreditsUpdated(Context context, ResetCreditsSnapshot snapshot) {
-        if (context == null || snapshot == null) return;
-        onResetCreditCountUpdated(context, snapshot.availableCount);
-        pruneResetCreditExpiryHistory(context, snapshot);
-        try {
-            ResetCreditExpiryScheduler.scheduleFromSnapshot(context, snapshot);
-        } catch (RuntimeException ignored) {
-        }
-        try {
-            ResetCreditExpiryApplyScheduler.scheduleFromSnapshot(context, snapshot);
-        } catch (RuntimeException ignored) {
-        }
-        ResetCreditExpiryApplyReceiver.evaluateAsync(context);
-    }
-
-    static void onResetCreditSummaryUpdated(Context context, int availableCount) {
-        if (context == null || availableCount < 0) return;
-        onResetCreditCountUpdated(context, availableCount);
-    }
-
-    private static void onResetCreditCountUpdated(Context context, int current) {
-        SharedPreferences state = state(context);
-        if (!state.contains(KEY_CREDIT_COUNT)) {
-            state.edit().putInt(KEY_CREDIT_COUNT, current).apply();
-            return;
-        }
-        int previous = state.getInt(KEY_CREDIT_COUNT, current);
-        int added = CelebrationDetector.resetCreditsAdded(previous, current);
-        if (!ResetAlertPreferences.enabled(context)
-                || !ResetAlertPreferences.resetCreditIncreasesEnabled(context)
-                || added <= 0) {
-            state.edit().putInt(KEY_CREDIT_COUNT, current).apply();
-            return;
-        }
-        String text = added == 1
-                ? "One Codex reset credit was added. You now have " + current + "."
-                : added + " Codex reset credits were added. You now have " + current + ".";
-        if (post(context, NOTIFICATION_NEW_CREDIT,
-                added == 1 ? "Codex reset credit added" : "Codex reset credits added", text,
-                NOTIFICATION_NEW_CREDIT)) {
-            state.edit().putInt(KEY_CREDIT_COUNT, current).apply();
-        }
-    }
-
-    /**
-     * Marks cached non-full windows as user-reset so delayed propagation cannot be mistaken for
-     * an external refill on a later refresh.
-     */
     public static void markUserReset(Context context, UsageSnapshot snapshot) {
         if (context == null || snapshot == null) return;
         long now = System.currentTimeMillis();
@@ -154,180 +94,9 @@ public final class ResetNotificationManager {
             label = "5-hour";
             id = NOTIFICATION_RESET_FIVE_HOUR;
         }
-        post(context, id, "Codex " + label + " usage reset",
+        post(context, id, "Cursor " + label + " usage reset",
                 "Your " + label + " allowance should be available again. Refreshing usage now.",
                 id);
-    }
-
-    public static boolean showResetCreditExpiryNotification(Context context, String creditId,
-            long expiresAtMillis, long leadTimeMillis) {
-        if (context == null || expiresAtMillis <= System.currentTimeMillis()
-                || !ResetAlertPreferences.enabled(context)
-                || !ResetAlertPreferences.resetCreditExpiryEnabled(context)) {
-            return false;
-        }
-        String token = ResetCreditExpiryReminder.token(creditId, expiresAtMillis,
-                leadTimeMillis);
-        synchronized (EXPIRY_STATE_LOCK) {
-            if (isResetCreditExpiryReminderAnnouncedLocked(context, token)) return false;
-            int notificationId = notificationIdForCredit(creditId, token);
-            long now = System.currentTimeMillis();
-            String text = "One reset credit expires "
-                    + UsageFormat.absolute(context, expiresAtMillis, now) + " ("
-                    + UsageFormat.relative(expiresAtMillis, now)
-                    + "). Use it before it expires.";
-            if (!postResetCreditExpiry(context, notificationId,
-                    "Codex reset credit expires soon", text)) {
-                return false;
-            }
-            Set<String> announced = new HashSet<>(state(context).getStringSet(
-                    KEY_CREDIT_EXPIRY_ANNOUNCED, new HashSet<>()));
-            announced.add(token);
-            state(context).edit().putStringSet(
-                    KEY_CREDIT_EXPIRY_ANNOUNCED, announced).apply();
-            return true;
-        }
-    }
-
-    static boolean isResetCreditExpiryReminderAnnounced(Context context, String token) {
-        if (context == null || token == null) return false;
-        synchronized (EXPIRY_STATE_LOCK) {
-            return isResetCreditExpiryReminderAnnouncedLocked(context, token);
-        }
-    }
-
-    public static void onResetCreditExpirySettingsChanged(Context context,
-            ResetCreditsSnapshot snapshot) {
-        if (context == null) return;
-        if (!ResetAlertPreferences.resetCreditExpiryEnabled(context)) {
-            clearResetCreditExpiryReminderHistory(context);
-        } else if (snapshot != null) {
-            pruneResetCreditExpiryHistory(context, snapshot);
-        }
-        ResetCreditExpiryScheduler.scheduleFromSnapshot(context, snapshot);
-        if (!ResetAlertPreferences.resetCreditExpiryAutoApplyEnabled(context)) {
-            ResetCreditExpiryApplyScheduler.cancelAll(context);
-        } else {
-            ResetCreditExpiryApplyScheduler.scheduleFromSnapshot(context, snapshot);
-            ResetCreditExpiryApplyReceiver.evaluateAsync(context);
-        }
-    }
-
-    public static void onResetCreditExpiryAutoApplySettingsChanged(Context context,
-            ResetCreditsSnapshot snapshot) {
-        if (context == null) return;
-        if (!ResetAlertPreferences.resetCreditExpiryAutoApplyEnabled(context)) {
-            ResetCreditExpiryApplyScheduler.cancelAll(context);
-            return;
-        }
-        ResetCreditExpiryApplyScheduler.scheduleFromSnapshot(context, snapshot);
-        ResetCreditExpiryApplyReceiver.evaluateAsync(context);
-    }
-
-    public static boolean showResetCreditExpiryApplyNotification(Context context,
-            long expiresAtMillis, ResetConsumeResult result) {
-        if (context == null || !ResetAlertPreferences.enabled(context)) return false;
-        String expiry = expiresAtMillis > 0L
-                ? java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
-                        .format(new java.util.Date(expiresAtMillis))
-                : "";
-        String title;
-        String text;
-        if (result != null && result.applied()) {
-            title = "Expiring Codex reset used";
-            text = result.userMessage()
-                    + (expiry.isEmpty() ? "" : " It would have expired at " + expiry + ".");
-        } else if (result != null && ResetConsumeResult.NOTHING_TO_RESET.equals(result.outcome)) {
-            title = "Expiring reset had nothing to reset";
-            text = "Your Codex limits were already full, so the credit was left to expire.";
-        } else if (result != null && (ResetConsumeResult.NO_CREDIT.equals(result.outcome)
-                || ResetConsumeResult.ALREADY_REDEEMED.equals(result.outcome))) {
-            title = "Expiring reset was already gone";
-            text = result.userMessage();
-        } else {
-            title = "Could not use expiring reset";
-            String reason = result == null ? "" : result.refreshWarning;
-            text = (reason.isEmpty() ? "Codex Meter will try again on the next refresh."
-                    : reason + " Codex Meter will try again on the next refresh.");
-        }
-        return post(context, NOTIFICATION_CREDIT_AUTO_APPLY, title, text,
-                NOTIFICATION_CREDIT_AUTO_APPLY);
-    }
-
-    public static boolean showResetCreditLowUsageNotification(Context context,
-            String windowLabel, int remainingPercent, ResetConsumeResult result) {
-        if (context == null || !ResetAlertPreferences.enabled(context)) return false;
-        String window = windowLabel == null || windowLabel.isEmpty() ? "usage" : windowLabel;
-        String title;
-        String text;
-        if (result != null && result.applied()) {
-            title = "Codex reset used automatically";
-            text = "Your " + window + " limit reached " + Math.max(0, remainingPercent)
-                    + "% remaining. " + result.userMessage();
-        } else if (result != null && result.outcome.length() > 0) {
-            title = "Automatic reset not used";
-            text = result.userMessage();
-        } else {
-            title = "Could not use a reset automatically";
-            String reason = result == null ? "" : result.refreshWarning;
-            text = (reason.isEmpty() ? "" : reason + " ")
-                    + "Codex Meter will try again on the next refresh.";
-        }
-        return post(context, NOTIFICATION_CREDIT_LOW_USAGE, title, text,
-                NOTIFICATION_CREDIT_LOW_USAGE);
-    }
-
-    /** Same titles and wording as the Codex reset-credit notices, naming Claude Code. */
-    public static boolean showClaudeSavedResetNotification(Context context,
-            ClaudeResetAutoUse decision, ClaudeSavedResets.ClaimResult result) {
-        if (context == null || decision == null || result == null
-                || !ResetAlertPreferences.enabled(context)) {
-            return false;
-        }
-        boolean expiring = ClaudeResetAutoUse.FIRE_EXPIRING.equals(decision.outcome);
-        String title;
-        String text;
-        if (expiring) {
-            String expiry = decision.grant != null && decision.grant.endsAtMillis > 0L
-                    ? java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
-                            .format(new java.util.Date(decision.grant.endsAtMillis))
-                    : "";
-            if (result.applied()) {
-                title = "Expiring Claude Code reset used";
-                text = result.userMessage()
-                        + (expiry.isEmpty() ? "" : " It would have expired at " + expiry + ".");
-            } else if (ClaudeSavedResets.ClaimResult.NOT_LIMITED.equals(result.result)) {
-                title = "Expiring reset had nothing to reset";
-                text = result.userMessage();
-            } else if (ClaudeSavedResets.ClaimResult.ALREADY_USED.equals(result.result)) {
-                title = "Expiring reset was already gone";
-                text = result.userMessage();
-            } else {
-                title = "Could not use expiring reset";
-                text = result.userMessage() + " Codex Meter will try again on the next refresh.";
-            }
-        } else if (result.applied()) {
-            title = "Claude Code reset used automatically";
-            text = "Your " + decision.windowLabel + " limit reached "
-                    + Math.max(0, decision.remainingPercent) + "% remaining. "
-                    + result.userMessage();
-        } else if (!result.retryable()) {
-            title = "Automatic reset not used";
-            text = result.userMessage();
-        } else {
-            title = "Could not use a reset automatically";
-            text = result.userMessage() + " Codex Meter will try again on the next refresh.";
-        }
-        return post(context, NOTIFICATION_CLAUDE_SAVED_RESET, title, text,
-                NOTIFICATION_CLAUDE_SAVED_RESET);
-    }
-
-    public static void dismissResetCreditExpiryNotification(Context context,
-            int notificationId) {
-        NotificationManager notificationManager = context == null ? null : manager(context);
-        if (notificationManager != null && notificationId >= NOTIFICATION_CREDIT_EXPIRY_BASE) {
-            notificationManager.cancel(notificationId);
-        }
     }
 
     public static boolean sendTestNotification(Context context) {
@@ -335,7 +104,7 @@ public final class ResetNotificationManager {
             return false;
         }
         return post(context, NOTIFICATION_TEST, "Codex Meter notifications are working",
-                "Low usage, scheduled resets, surprise refills, and reset-credit alerts are ready.",
+                "Low usage, scheduled resets, and surprise refills are ready.",
                 NOTIFICATION_TEST);
     }
 
@@ -347,9 +116,7 @@ public final class ResetNotificationManager {
 
     public static void clearState(Context context) {
         if (context == null) return;
-        synchronized (EXPIRY_STATE_LOCK) {
-            state(context).edit().clear().apply();
-        }
+        state(context).edit().clear().apply();
     }
 
     public static void clearNotificationHistory(Context context) {
@@ -358,45 +125,7 @@ public final class ResetNotificationManager {
                 .remove(KEY_FIVE_HOUR_WINDOW)
                 .remove(KEY_WEEKLY_WINDOW)
                 .remove(KEY_MONTHLY_WINDOW)
-                .remove(KEY_CREDIT_COUNT)
                 .apply();
-        clearResetCreditExpiryReminderHistory(context);
-    }
-
-    private static void pruneResetCreditExpiryHistory(Context context,
-            ResetCreditsSnapshot snapshot) {
-        Set<String> active = new HashSet<>();
-        for (ResetCreditExpiryReminder reminder : ResetCreditExpiryReminder.plan(
-                snapshot.credits, ResetAlertPreferences.getResetCreditExpiryLeadTimes(context),
-                System.currentTimeMillis())) {
-            active.add(reminder.token());
-        }
-        synchronized (EXPIRY_STATE_LOCK) {
-            Set<String> announced = new HashSet<>(state(context).getStringSet(
-                    KEY_CREDIT_EXPIRY_ANNOUNCED, new HashSet<>()));
-            if (announced.retainAll(active)) {
-                state(context).edit().putStringSet(
-                        KEY_CREDIT_EXPIRY_ANNOUNCED, announced).apply();
-            }
-        }
-    }
-
-    private static void clearResetCreditExpiryReminderHistory(Context context) {
-        synchronized (EXPIRY_STATE_LOCK) {
-            state(context).edit().remove(KEY_CREDIT_EXPIRY_ANNOUNCED).apply();
-        }
-    }
-
-    private static boolean isResetCreditExpiryReminderAnnouncedLocked(
-            Context context, String token) {
-        return state(context).getStringSet(
-                KEY_CREDIT_EXPIRY_ANNOUNCED, new HashSet<>()).contains(token);
-    }
-
-    private static int notificationIdForCredit(String creditId, String fallbackToken) {
-        return NOTIFICATION_CREDIT_EXPIRY_BASE
-                + Math.floorMod((creditId == null || creditId.isEmpty()
-                ? fallbackToken : creditId).hashCode(), 1000);
     }
 
     private static void notifyLowWindow(Context context, UsageWindow window, long fetchedAt,
@@ -407,14 +136,13 @@ public final class ResetNotificationManager {
         SharedPreferences state = state(context);
         long previousWindowId = state.getLong(stateKey, 0L);
         if (!UsageWindow.shouldAnnounceLowUsage(previousWindowId, windowId, window.windowSeconds)) {
-            // Keep the stored reset aligned with API drift so slow skew cannot re-arm the alert.
             if (previousWindowId != windowId) {
                 state.edit().putLong(stateKey, windowId).apply();
             }
             return;
         }
         int remaining = window.remainingPercent();
-        if (post(context, notificationId, label + " Codex usage is low",
+        if (post(context, notificationId, label + " Cursor usage is low",
                 remaining + "% remaining in the current "
                         + label.toLowerCase(Locale.ROOT) + " window.",
                 notificationId, true)) {
@@ -428,19 +156,19 @@ public final class ResetNotificationManager {
         boolean weekly = (refills & CelebrationDetector.WEEKLY) != 0;
         boolean monthly = (refills & CelebrationDetector.MONTHLY) != 0;
         if ((fiveHour && weekly) || (fiveHour && monthly)) {
-            post(context, NOTIFICATION_REFILL_BOTH, "Surprise Codex refill",
-                    "Your Codex allowances jumped to 100% before their scheduled resets. Enjoy the bonus capacity.",
+            post(context, NOTIFICATION_REFILL_BOTH, "Surprise Cursor refill",
+                    "Your Cursor allowances jumped to 100% before their scheduled resets. Enjoy the bonus capacity.",
                     NOTIFICATION_REFILL_BOTH);
         } else if (weekly) {
-            post(context, NOTIFICATION_REFILL_WEEKLY, "Surprise weekly Codex refill",
+            post(context, NOTIFICATION_REFILL_WEEKLY, "Surprise weekly Cursor refill",
                     "Your weekly allowance jumped to 100% before its scheduled reset. Enjoy the bonus capacity.",
                     NOTIFICATION_REFILL_WEEKLY);
         } else if (monthly) {
-            post(context, NOTIFICATION_REFILL_MONTHLY, "Surprise monthly Codex refill",
+            post(context, NOTIFICATION_REFILL_MONTHLY, "Surprise monthly Cursor refill",
                     "Your monthly allowance jumped to 100% before its scheduled reset. Enjoy the bonus capacity.",
                     NOTIFICATION_REFILL_MONTHLY);
         } else {
-            post(context, NOTIFICATION_REFILL_FIVE_HOUR, "Surprise 5-hour Codex refill",
+            post(context, NOTIFICATION_REFILL_FIVE_HOUR, "Surprise 5-hour Cursor refill",
                     "Your 5-hour allowance jumped to 100% before its scheduled reset. Enjoy the bonus capacity.",
                     NOTIFICATION_REFILL_FIVE_HOUR);
         }
@@ -519,40 +247,6 @@ public final class ResetNotificationManager {
         return true;
     }
 
-    private static boolean postResetCreditExpiry(Context context, int id, String title,
-            String text) {
-        NotificationManager manager = manager(context);
-        if (manager == null) return false;
-        String channel = createChannel(manager, ResetAlertPreferences.getStyle(context));
-        if (!canPost(context, manager, channel)) return false;
-        Intent detailsIntent = new Intent(context, ResetCreditActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent details = PendingIntent.getActivity(context, id, detailsIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Intent useIntent = new Intent(context, ResetCreditActivity.class)
-                .setAction("dev.bennett.codexmeter.action.USE_RESET_FROM_NOTIFICATION")
-                .putExtra(AppConstants.EXTRA_PROMPT_USE_RESET, true)
-                .putExtra(AppConstants.EXTRA_NOTIFICATION_ID, id)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent useReset = PendingIntent.getActivity(context, id + 10_000, useIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(context, channel)
-                .setSmallIcon(R.drawable.ic_reset_notification)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(new Notification.BigTextStyle().bigText(text))
-                .setContentIntent(details)
-                .addAction(new Notification.Action.Builder(R.drawable.ic_reset_notification,
-                        "Use reset", useReset).build())
-                .setAutoCancel(true)
-                .setCategory(Notification.CATEGORY_REMINDER)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setShowWhen(true)
-                .build();
-        manager.notify(id, notification);
-        return true;
-    }
-
     private static boolean canPost(Context context, NotificationManager manager,
             String channelId) {
         if (!manager.areNotificationsEnabled()
@@ -576,8 +270,8 @@ public final class ResetNotificationManager {
     private static String createChannel(NotificationManager manager, String style) {
         if (ResetAlertPreferences.STYLE_SILENT.equals(style)) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_SILENT,
-                    "Codex usage alerts", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Low usage, scheduled resets, surprise refills, and reset credits");
+                    "Cursor usage alerts", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Low usage, scheduled resets, and surprise refills");
             channel.setSound(null, null);
             channel.enableVibration(false);
             manager.createNotificationChannel(channel);
@@ -585,8 +279,8 @@ public final class ResetNotificationManager {
         }
         if (ResetAlertPreferences.STYLE_ALARM.equals(style)) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ALARM,
-                    "Codex usage alarms", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Low usage, scheduled resets, surprise refills, and reset credits");
+                    "Cursor usage alarms", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Low usage, scheduled resets, and surprise refills");
             channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                     new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -595,8 +289,8 @@ public final class ResetNotificationManager {
             return CHANNEL_ALARM;
         }
         NotificationChannel channel = new NotificationChannel(CHANNEL_NOTIFY,
-                "Codex usage alerts", NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription("Low usage, scheduled resets, surprise refills, and reset credits");
+                "Cursor usage alerts", NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription("Low usage, scheduled resets, and surprise refills");
         channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());

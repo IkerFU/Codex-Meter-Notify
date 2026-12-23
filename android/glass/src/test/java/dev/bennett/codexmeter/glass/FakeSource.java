@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 /** Sample data shaped like the app's, for rendering the screens off-device. */
 final class FakeSource implements GlassSource {
     private final Set<Runnable> subs = new LinkedHashSet<>();
-    private String selected = "codex";
+    private String selected = "cursor";
     private boolean usagePace = true;
     private boolean refreshOnLaunch = true;
     private boolean systemTheme = true;
@@ -36,7 +36,7 @@ final class FakeSource implements GlassSource {
     boolean shortDashboard;
 
     FakeSource() {
-        for (String id : new String[] {"codex", "claude_code", "cursor", "copilot"}) {
+        for (String id : new String[] {"cursor"}) {
             GlassIcons.provider(id, pathOf(id));
         }
     }
@@ -456,7 +456,7 @@ final class FakeSource implements GlassSource {
         p.intro = "Tap Edit to reorder, or touch and hold a tab. Switch off to hide one.";
         GlassModel.Section list = new GlassModel.Section(null);
         list.footer = "With five or more on, the first three get tabs and the rest go under More.";
-        String[] ids = {"codex", "claude_code", "cursor", "copilot"};
+        String[] ids = {"cursor"};
         List<String> names = Arrays.asList("Codex", "Claude Code", "Cursor", "Copilot");
         for (String name : tabOrder) {
             GlassModel.Row r = new GlassModel.Row(GlassModel.Row.Kind.SWITCH, name);

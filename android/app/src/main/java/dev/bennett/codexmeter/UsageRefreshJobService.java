@@ -89,16 +89,8 @@ public final class UsageRefreshJobService extends JobService {
             try {
                 try {
                     Context app = UsageRefreshJobService.this.getApplicationContext();
-                    // Claude never throws here; it paces itself to avoid its rate limit.
-                    ClaudeUsageApi.refreshInBackgroundIfDue(app, "immediate".equals(this.reason));
                     CursorUsageApi.refreshInBackgroundIfDue(app, "immediate".equals(this.reason));
-                    ProviderUsageApi.refreshAllInBackgroundIfDue(app,
-                            "immediate".equals(this.reason));
-                    if (SecureTokenStore.isSignedIn(app)) {
-                        RefreshScheduler.scheduleAtNextReset(app, UsageApi.refreshAndCache(app));
-                    }
-                    if (SecureTokenStore.isSignedIn(app)
-                            || SecureTokenStore.isSignedIn(app, UsageProvider.CURSOR)) {
+                    if (SecureTokenStore.isSignedIn(app, UsageProvider.CURSOR)) {
                         AppPreferences.recordRefreshSuccess(app);
                     }
                     WidgetRenderer.updateAll(UsageRefreshJobService.this.getApplicationContext());

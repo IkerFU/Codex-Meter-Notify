@@ -97,12 +97,6 @@ final class GlassScreens {
         if (name.equals(UsageHistoryActivity.class.getName())) {
             return PREFIX + "history:" + providerOf(intent, UsageHistoryActivity.EXTRA_PROVIDER);
         }
-        if (name.equals(ResetCreditActivity.class.getName())) {
-            UsageProvider provider = UsageProvider.CLAUDE_CODE.id.equals(
-                    intent.getStringExtra(MainActivity.EXTRA_PROVIDER))
-                    ? UsageProvider.CLAUDE_CODE : UsageProvider.CODEX;
-            return PREFIX + "reset:" + provider.id;
-        }
         if (name.equals(DashboardReorderActivity.class.getName())) {
             return PREFIX + "reorder:" + providerOf(intent, DashboardReorderActivity.EXTRA_PROVIDER);
         }
@@ -165,21 +159,12 @@ final class GlassScreens {
                 return new Releases(this);
             case "history":
                 return new GlassHistoryScreen(this, UsageProvider.fromId(arg));
-            case "reset":
-                return new GlassResetScreen(this, UsageProvider.fromId(arg));
             case "update":
                 return new GlassUpdateScreen(this);
             case "lock_widget":
                 return new GlassWidgetScreens.Lock(this, parseInt(arg), app::pop);
             case "widget":
                 return new GlassWidgetScreens.Home(this, parseInt(arg), app::pop);
-            case "add_account":
-                return activity instanceof AddAccountActivity ? new Hosted(this) {
-                    @Override
-                    GlassModel.Page page() {
-                        return ((AddAccountActivity) activity()).glassPage();
-                    }
-                } : null;
             case "signin":
                 return activity instanceof SignInActivity ? new Hosted(this) {
                     @Override
@@ -446,12 +431,12 @@ final class GlassScreens {
             glasse.onPress = () -> screens.openUrl("https://github.com/BenItBuhner/Glasse",
                     "No browser can open the link.");
             dependencies.rows.add(glasse);
-            Row openAi = row(Row.Kind.LINK, "openai", "OpenAI API",
-                    "This app would be pretty useless without it.");
-            openAi.icon = "provider_codex";
-            openAi.plainIcon = true;
-            openAi.onPress = () -> screens.openUrl("https://openai.com", "No browser can open the link.");
-            dependencies.rows.add(openAi);
+            Row cursor = row(Row.Kind.LINK, "cursor", "Cursor",
+                    "Usage data comes from your Cursor account.");
+            cursor.icon = "provider_cursor";
+            cursor.plainIcon = true;
+            cursor.onPress = () -> screens.openUrl("https://cursor.com", "No browser can open the link.");
+            dependencies.rows.add(cursor);
             page.sections.add(dependencies);
             return page;
         }
@@ -504,7 +489,7 @@ final class GlassScreens {
                 build(c);
             }
             GlassModel.Page page = new GlassModel.Page(PREFIX + "reorder:" + provider.id, "Edit dashboard");
-            page.intro = provider == UsageProvider.CODEX
+            page.intro = provider == UsageProvider.CURSOR
                     ? "Drag the handles to arrange your Codex cards and use the switches to hide the "
                             + "ones you don't need. Model-specific limits such as GPT-5.3-Codex-Spark "
                             + "appear here automatically once OpenAI reports them for your account."
@@ -512,7 +497,7 @@ final class GlassScreens {
                             + "the switches to hide the ones you don't need. Each provider keeps its "
                             + "own layout.";
             Section list = section(null);
-            list.footer = provider == UsageProvider.CODEX
+            list.footer = provider == UsageProvider.CURSOR
                     ? "Changes are saved instantly. Usage-credit balance and reset credits stay hidden "
                             + "when they have nothing to show (zero or below); 5-hour, weekly, "
                             + "monthly, and usage-history cards appear only while OpenAI reports data "
@@ -548,7 +533,7 @@ final class GlassScreens {
         }
 
         private void build(Context c) {
-            if (provider != UsageProvider.CODEX) {
+            if (provider != UsageProvider.CURSOR) {
                 buildProvider(c);
                 return;
             }
@@ -586,10 +571,6 @@ final class GlassScreens {
                     ? Collections.<UsageLimit>emptyList() : snapshot.additionalLimits;
             List<String> sections = new ArrayList<>(DashboardSections.providerSections(snapshot,
                     provider.usualDashboardSections()));
-            if (provider == UsageProvider.CLAUDE_CODE
-                    && ProviderPreferences.loadSavedResets(c, provider) != null) {
-                sections.add(DashboardSections.RESET_CREDITS);
-            }
             List<String> ordered = DashboardSections.resolveOrder(
                     ProviderPreferences.getDashboardOrder(c, provider), sections);
             boolean cursor = provider == UsageProvider.CURSOR;

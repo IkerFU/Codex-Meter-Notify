@@ -42,7 +42,7 @@ public final class GlassModel {
         public String detail;
         public String icon;
         public String color;
-        /** METER: the share left, 0 to 1. */
+        /** METER: the displayed share (used or remaining), 0 to 1. */
         public double remaining;
         /** METER: usage is running faster than the window allows. */
         public boolean fast;

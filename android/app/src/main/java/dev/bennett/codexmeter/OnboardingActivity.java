@@ -249,28 +249,6 @@ public final class OnboardingActivity extends AppCompatActivity {
         addPrimaryAction("Continue", this::chooseCursorAndContinue);
     }
 
-    private void buildProviders() {
-        addIntro("Choose your providers",
-                "Pick every service you want to track. Each one gets a tab on the dashboard, "
-                        + "and you can add more later in Settings → Accounts.",
-                R.drawable.ic_oui_samsung_account);
-
-        Button next = Ui.nativePrimaryButton(this, "Continue");
-        ProviderPicker picker = new ProviderPicker(this, this.dark, null, this.picked,
-                provider -> {
-                    next.setEnabled(!this.picked.isEmpty());
-                    next.setAlpha(this.picked.isEmpty() ? 0.45f : 1.0f);
-                });
-        this.content.addView(picker.view());
-
-        next.setEnabled(!this.picked.isEmpty());
-        next.setAlpha(this.picked.isEmpty() ? 0.45f : 1.0f);
-        next.setOnClickListener(view -> saveProvidersAndContinue());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Ui.dp(this, 60));
-        params.setMargins(0, Ui.dp(this, 22), 0, Ui.dp(this, 8));
-        this.content.addView(next, params);
-    }
-
     private void chooseCursorAndContinue() {
         this.picked.clear();
         this.picked.add(UsageProvider.CURSOR);

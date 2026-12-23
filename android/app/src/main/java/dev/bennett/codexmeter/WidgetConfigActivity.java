@@ -470,7 +470,7 @@ public final class WidgetConfigActivity extends AppCompatActivity
             available.removeIf(WidgetMeters::isLimitKey);
         }
         if (this.widgetProviders.size() == 1
-                && this.widgetProviders.get(0) != UsageProvider.CODEX) {
+                && this.widgetProviders.get(0) != UsageProvider.CURSOR) {
             available.remove(WidgetMeters.RESET_CREDITS);
             if (snapshot == null || snapshot.fiveHour == null) {
                 available.remove(WidgetMeters.FIVE_HOUR);

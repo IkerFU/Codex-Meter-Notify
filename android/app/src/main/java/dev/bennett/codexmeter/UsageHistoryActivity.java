@@ -36,7 +36,7 @@ public final class UsageHistoryActivity extends AppCompatActivity {
 
     private LinearLayout content;
     private boolean dark;
-    private UsageProvider provider = UsageProvider.CODEX;
+    private UsageProvider provider = UsageProvider.CURSOR;
 
     static void open(android.app.Activity activity, UsageProvider provider) {
         android.content.Intent intent = new android.content.Intent(activity,
@@ -53,7 +53,7 @@ public final class UsageHistoryActivity extends AppCompatActivity {
         }
         dark = Ui.isDark(this);
         provider = UsageProvider.fromId(getIntent().getStringExtra(EXTRA_PROVIDER));
-        content = Ui.installPage(this, provider == UsageProvider.CODEX ? "Usage history"
+        content = Ui.installPage(this, provider == UsageProvider.CURSOR ? "Usage history"
                 : provider.displayName + " history", true).content;
         render();
     }

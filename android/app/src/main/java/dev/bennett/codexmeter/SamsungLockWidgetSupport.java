@@ -213,27 +213,21 @@ final class SamsungLockWidgetSupport {
             style = Style.DIALS;
         }
         UsageProvider provider = providers == null || providers.isEmpty()
-                ? UsageProvider.CODEX : providers.get(0);
+                ? UsageProvider.CURSOR : providers.get(0);
         boolean multi = metric == Metric.BOTH && providers != null && providers.size() > 1;
         boolean zIsSignedIn = SecureTokenStore.isSignedIn(context, provider);
         UsageSnapshot usageSnapshotLoadSnapshot = zIsSignedIn
                 ? ProviderPreferences.loadSnapshot(context, provider) : null;
-        // Reset credits are a Codex feature.
-        boolean codexOnly = provider == UsageProvider.CODEX && !multi;
-        ResetCreditsSnapshot resetCreditsSnapshotLoadResetCredits = codexOnly
-                ? AppPreferences.loadResetCredits(context) : null;
-        if (!codexOnly) {
-            LockWidgetOptions o = lockWidgetOptionsLoadLockWidgetOptions;
-            lockWidgetOptionsLoadLockWidgetOptions = new LockWidgetOptions(o.metricMode, false,
-                    false, o.showCountdown, o.visibleMeters);
-        }
-        int i3 = resetCreditsSnapshotLoadResetCredits == null ? 0 : resetCreditsSnapshotLoadResetCredits.availableCount;
+        LockWidgetOptions o = lockWidgetOptionsLoadLockWidgetOptions;
+        lockWidgetOptionsLoadLockWidgetOptions = new LockWidgetOptions(o.metricMode, false,
+                false, o.showCountdown, o.visibleMeters);
+        int i3 = 0;
         LockMeterBinding binding;
         if (multi) {
             binding = bindProviders(context, providers, lockWidgetOptionsLoadLockWidgetOptions);
             zIsSignedIn = binding.anySignedIn;
         } else {
-            binding = markProvider(bindLockMeters(usageSnapshotLoadSnapshot,
+            binding = markProvider(bindLockMeters(context, usageSnapshotLoadSnapshot,
                     lockWidgetOptionsLoadLockWidgetOptions), provider);
         }
         String name = multi ? "Usage" : provider.displayName;
@@ -245,17 +239,17 @@ final class SamsungLockWidgetSupport {
                             usageSnapshotLoadSnapshot);
             String key = keys.get(0);
             int inner = keys.size() > 1
-                    ? remaining(WidgetMeters.meterWindow(keys.get(1), usageSnapshotLoadSnapshot))
+                    ? displayed(context, WidgetMeters.meterWindow(keys.get(1), usageSnapshotLoadSnapshot))
                     : -1;
             boolean fiveHour = WidgetMeters.FIVE_HOUR.equals(key);
             boolean monthlyFallback = !fiveHour
                     && usageSnapshotLoadSnapshot != null
                     && usageSnapshotLoadSnapshot.longWindowIsMonthly();
-            int value = remaining(WidgetMeters.meterWindow(key, usageSnapshotLoadSnapshot));
+            int value = displayed(context, WidgetMeters.meterWindow(key, usageSnapshotLoadSnapshot));
             int[] size = grantedSize(appWidgetManager, i, Shape.SQUARE);
             // Codex keeps its meter icons; other providers show their mark so it's clear whose
             // usage the gauge shows.
-            int icon = provider == UsageProvider.CODEX
+            int icon = provider == UsageProvider.CURSOR
                     ? (fiveHour ? R.drawable.ic_oui_time : R.drawable.ic_oui_calendar_week)
                     : ProvidersActivity.iconRes(provider);
             RemoteViews single = new RemoteViews(context.getPackageName(), R.layout.widget_lock_dial_single);
@@ -264,9 +258,10 @@ final class SamsungLockWidgetSupport {
                             size[0], size[1], icon));
             String metricName = fiveHour ? "five hour"
                     : monthlyFallback ? "monthly" : "weekly";
+            String suffix = UsageDisplay.suffix(AppPreferences.getUsageDisplayMode(context));
             single.setContentDescription(R.id.lock_graphic_root, zIsSignedIn
-                    ? name + " " + metricName + " " + value(value) + " remaining"
-                            + (keys.size() > 1 ? ", five hour " + value(inner) + " remaining" : "")
+                    ? name + " " + metricName + " " + value(value) + " " + suffix
+                            + (keys.size() > 1 ? ", five hour " + value(inner) + " " + suffix : "")
                     : name + ", sign in required");
             applyOpenIntent(context, single, R.id.lock_graphic_root, i, shape, style,
                     lockWidgetOptionsLoadLockWidgetOptions, zIsSignedIn, i3, provider);
@@ -287,7 +282,7 @@ final class SamsungLockWidgetSupport {
         }
         applyCountdowns(remoteViewsBuildArcViews, shape, style, lockWidgetOptionsLoadLockWidgetOptions,
                 binding);
-        remoteViewsBuildArcViews.setContentDescription(i2, contentDescription(name, zIsSignedIn,
+        remoteViewsBuildArcViews.setContentDescription(i2, contentDescription(context, name, zIsSignedIn,
                 binding, style, lockWidgetOptionsLoadLockWidgetOptions, i3));
         applyOpenIntent(context, remoteViewsBuildArcViews, i2, i, shape, style,
                 lockWidgetOptionsLoadLockWidgetOptions, zIsSignedIn, i3, provider);
@@ -301,16 +296,16 @@ final class SamsungLockWidgetSupport {
     static android.graphics.Bitmap previewBitmap(Context context, int slots,
             List<UsageProvider> providers, LockWidgetOptions options) {
         UsageProvider provider = providers == null || providers.isEmpty()
-                ? UsageProvider.CODEX : providers.get(0);
+                ? UsageProvider.CURSOR : providers.get(0);
         UsageSnapshot snapshot = ProviderPreferences.loadSnapshot(context, provider);
         if (slots <= 1) {
             List<String> keys = dialKeys(WidgetMeters.parse(options.effectiveVisibleMeters()),
                     snapshot);
             String key = keys.get(0);
-            int value = remaining(WidgetMeters.meterWindow(key, snapshot));
+            int value = displayed(context, WidgetMeters.meterWindow(key, snapshot));
             int inner = keys.size() > 1
-                    ? remaining(WidgetMeters.meterWindow(keys.get(1), snapshot)) : -1;
-            int icon = provider == UsageProvider.CODEX
+                    ? displayed(context, WidgetMeters.meterWindow(keys.get(1), snapshot)) : -1;
+            int icon = provider == UsageProvider.CURSOR
                     ? (WidgetMeters.FIVE_HOUR.equals(key)
                             ? R.drawable.ic_oui_time : R.drawable.ic_oui_calendar_week)
                     : ProvidersActivity.iconRes(provider);
@@ -319,7 +314,7 @@ final class SamsungLockWidgetSupport {
         }
         LockMeterBinding binding = providers != null && providers.size() > 1
                 ? bindProviders(context, providers, options)
-                : markProvider(bindLockMeters(snapshot, options), provider);
+                : markProvider(bindLockMeters(context, snapshot, options), provider);
         int primary = binding.primaryRemaining < 0 ? 73 : binding.primaryRemaining;
         int secondary = !binding.showSecondary ? -1
                 : binding.secondaryRemaining < 0 ? 44 : binding.secondaryRemaining;
@@ -333,7 +328,8 @@ final class SamsungLockWidgetSupport {
                 binding.secondary == null ? 0 : binding.secondary.iconRes);
     }
 
-    private static LockMeterBinding bindLockMeters(UsageSnapshot snapshot, LockWidgetOptions options) {
+    private static LockMeterBinding bindLockMeters(Context context, UsageSnapshot snapshot,
+            LockWidgetOptions options) {
         List<String> available = WidgetMeters.availableKeys(snapshot);
         String metricMode = options == null ? WidgetOptions.METRIC_BOTH : options.metricMode;
         List<String> resolved = WidgetMeters.resolveVisibleForWidget(
@@ -365,8 +361,9 @@ final class SamsungLockWidgetSupport {
         if (usageKeys.isEmpty()) {
             usageKeys.add(WidgetMeters.FIVE_HOUR);
         }
-        LockMeterSlot primary = lockSlot(usageKeys.get(0), snapshot);
-        LockMeterSlot secondary = usageKeys.size() > 1 ? lockSlot(usageKeys.get(1), snapshot) : null;
+        LockMeterSlot primary = lockSlot(context, usageKeys.get(0), snapshot);
+        LockMeterSlot secondary = usageKeys.size() > 1
+                ? lockSlot(context, usageKeys.get(1), snapshot) : null;
         return new LockMeterBinding(primary, secondary);
     }
 
@@ -392,8 +389,8 @@ final class SamsungLockWidgetSupport {
             UsageWindow innerWindow = keys.size() > 1
                     ? WidgetMeters.meterWindow(keys.get(1), snapshot) : null;
             slots.add(new LockMeterSlot(key, WidgetProviders.shortTag(provider),
-                    remaining(window), window, ProvidersActivity.iconRes(provider),
-                    keys.size() > 1 ? remaining(innerWindow) : -1, keys.size() > 1));
+                    displayed(context, window), window, ProvidersActivity.iconRes(provider),
+                    keys.size() > 1 ? displayed(context, innerWindow) : -1, keys.size() > 1));
         }
         LockMeterBinding binding = new LockMeterBinding(slots.get(0),
                 slots.size() > 1 ? slots.get(1) : null);
@@ -407,7 +404,7 @@ final class SamsungLockWidgetSupport {
      */
     private static LockMeterBinding markProvider(LockMeterBinding binding,
             UsageProvider provider) {
-        if (provider == null || provider == UsageProvider.CODEX || binding.primary == null) {
+        if (provider == null || provider == UsageProvider.CURSOR || binding.primary == null) {
             return binding;
         }
         LockMeterSlot p = binding.primary;
@@ -418,10 +415,10 @@ final class SamsungLockWidgetSupport {
         return marked;
     }
 
-    private static LockMeterSlot lockSlot(String key, UsageSnapshot snapshot) {
+    private static LockMeterSlot lockSlot(Context context, String key, UsageSnapshot snapshot) {
         if (WidgetMeters.FIVE_HOUR.equals(key)) {
             return new LockMeterSlot(key, "5H",
-                    remaining(snapshot == null ? null : snapshot.fiveHour),
+                    displayed(context, snapshot == null ? null : snapshot.fiveHour),
                     snapshot == null ? null : snapshot.fiveHour,
                     R.drawable.ic_oui_time);
         }
@@ -429,7 +426,7 @@ final class SamsungLockWidgetSupport {
             UsageWindow longWindow = WidgetMeters.meterWindow(key, snapshot);
             return new LockMeterSlot(key,
                     WidgetMeters.weeklyMeterIsMonthly(snapshot) ? "MO" : "W",
-                    remaining(longWindow), longWindow,
+                    displayed(context, longWindow), longWindow,
                     R.drawable.ic_oui_calendar_week);
         }
         UsageLimit limit = WidgetMeters.findLimit(key, snapshot);
@@ -439,8 +436,8 @@ final class SamsungLockWidgetSupport {
         if (label.length() > 6) {
             label = label.substring(0, 6);
         }
-        return new LockMeterSlot(key, label.toUpperCase(Locale.ROOT), remaining(window), window,
-                WidgetMeters.isLimitPrimary(key)
+        return new LockMeterSlot(key, label.toUpperCase(Locale.ROOT), displayed(context, window),
+                window, WidgetMeters.isLimitPrimary(key)
                         ? R.drawable.ic_oui_time : R.drawable.ic_oui_calendar_week);
     }
 
@@ -758,7 +755,7 @@ final class SamsungLockWidgetSupport {
         boolean z2 = lockWidgetOptions.showResetAction && z && i3 > 0;
         String target = z2 ? "reset" : "open";
         Intent intentAddFlags = new Intent(context,
-                (Class<?>) (z2 ? ResetCreditActivity.class : MainActivity.class))
+                MainActivity.class)
                 .setAction("dev.bennett.codexmeter.action.LOCK_WIDGET_"
                         + target.toUpperCase(Locale.US))
                 .setData(Uri.parse("codexmeter://widget/lock/v" + AppConstants.VERSION_CODE + "/"
@@ -811,18 +808,19 @@ final class SamsungLockWidgetSupport {
                 : singleMetric ? z ? 10.5f : 13.0f : z ? 9.2f : 11.0f;
     }
 
-    private static String contentDescription(String name, boolean z, LockMeterBinding binding,
-            Style style, LockWidgetOptions lockWidgetOptions, int i3) {
+    private static String contentDescription(Context context, String name, boolean z,
+            LockMeterBinding binding, Style style, LockWidgetOptions lockWidgetOptions, int i3) {
         if (!z) {
             return name + ", sign in required";
         }
+        String suffix = UsageDisplay.suffix(AppPreferences.getUsageDisplayMode(context));
         StringBuilder sbAppend = new StringBuilder(name).append(' ')
                 .append(styleLabel(style).toLowerCase(Locale.ROOT)).append(", ");
         if (binding.showPrimary) {
             String label = binding.primary == null ? "primary" : binding.primary.label;
             sbAppend.append(label).append(' ').append(value(binding.primaryRemaining))
-                    .append(" remaining");
-            appendInner(sbAppend, binding.primary);
+                    .append(' ').append(suffix);
+            appendInner(sbAppend, binding.primary, suffix);
         }
         if (binding.showPrimary && binding.showSecondary) {
             sbAppend.append(", ");
@@ -830,8 +828,8 @@ final class SamsungLockWidgetSupport {
         if (binding.showSecondary) {
             String label = binding.secondary == null ? "secondary" : binding.secondary.label;
             sbAppend.append(label).append(' ').append(value(binding.secondaryRemaining))
-                    .append(" remaining");
-            appendInner(sbAppend, binding.secondary);
+                    .append(' ').append(suffix);
+            appendInner(sbAppend, binding.secondary, suffix);
         }
         if (lockWidgetOptions.showCountdown) {
             sbAppend.append(", live reset countdown");
@@ -845,9 +843,9 @@ final class SamsungLockWidgetSupport {
         return sbAppend.toString();
     }
 
-    private static void appendInner(StringBuilder sb, LockMeterSlot slot) {
+    private static void appendInner(StringBuilder sb, LockMeterSlot slot, String suffix) {
         if (slot != null && slot.nested()) {
-            sb.append(", five hour ").append(value(slot.inner)).append(" remaining");
+            sb.append(", five hour ").append(value(slot.inner)).append(' ').append(suffix);
         }
     }
 
@@ -881,6 +879,13 @@ final class SamsungLockWidgetSupport {
             return -1;
         }
         return Math.max(0, Math.min(100, usageWindow.remainingPercent()));
+    }
+
+    private static int displayed(Context context, UsageWindow usageWindow) {
+        if (usageWindow == null) {
+            return -1;
+        }
+        return UsageDisplay.percent(usageWindow, AppPreferences.getUsageDisplayMode(context));
     }
 
     private static ProviderSpec findSpec(AppWidgetManager appWidgetManager, Context context, int i) {

@@ -36,7 +36,7 @@ public final class SettingsTransferStore {
             AuthTokens tokens = SecureTokenStore.load(app);
             if (tokens == null || !tokens.isUsable()) {
                 throw new IllegalStateException(
-                        "No ChatGPT authentication is saved on this device to export.");
+                        "No Cursor authentication is saved on this device to export.");
             }
             authentication = tokens.toJson();
         }
@@ -129,8 +129,6 @@ public final class SettingsTransferStore {
 
         RefreshScheduler.schedulePeriodic(app);
         ResetAlertScheduler.scheduleFromSnapshot(app, AppPreferences.loadSnapshot(app));
-        ResetNotificationManager.onResetCreditExpirySettingsChanged(app,
-                AppPreferences.loadResetCredits(app));
         if (UpdatePreferences.automaticChecks(app)) {
             ReleaseUpdateScheduler.ensureScheduled(app);
         } else {
@@ -150,7 +148,7 @@ public final class SettingsTransferStore {
         if (authImported) {
             new Thread(() -> {
                 try {
-                    UsageSnapshot snapshot = UsageApi.refreshAndCache(app);
+                    UsageSnapshot snapshot = CursorUsageApi.refreshAndCache(app);
                     RefreshScheduler.scheduleAtNextReset(app, snapshot);
                     WidgetRenderer.updateAll(app);
                 } catch (Exception exception) {
@@ -360,13 +358,9 @@ public final class SettingsTransferStore {
         if (ResetAlertPreferences.enabled(context)) {
             ResetNotificationManager.ensureChannel(context);
             ResetNotificationManager.onUsageUpdated(context, AppPreferences.loadSnapshot(context));
-            ResetNotificationManager.onResetCreditsUpdated(context,
-                    AppPreferences.loadResetCredits(context));
         } else {
             ResetNotificationManager.clearNotificationHistory(context);
         }
-        ResetNotificationManager.onResetCreditExpiryAutoApplySettingsChanged(context,
-                AppPreferences.loadResetCredits(context));
     }
 
     private static void applyNowBar(Context context, JSONObject json) {

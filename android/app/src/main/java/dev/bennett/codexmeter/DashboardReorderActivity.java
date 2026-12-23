@@ -36,7 +36,7 @@ public final class DashboardReorderActivity extends AppCompatActivity {
     /** Provider id whose dashboard is being edited; Codex when missing. */
     public static final String EXTRA_PROVIDER = "provider";
     private final List<SectionItem> items = new ArrayList<>();
-    private UsageProvider provider = UsageProvider.CODEX;
+    private UsageProvider provider = UsageProvider.CURSOR;
     private RecyclerView recycler;
     private boolean dark;
 
@@ -67,7 +67,7 @@ public final class DashboardReorderActivity extends AppCompatActivity {
                 findViewById(R.id.dashboard_refresh);
         refresh.setEnabled(false);
 
-        TextView hint = Ui.text(this, provider == UsageProvider.CODEX
+        TextView hint = Ui.text(this, provider == UsageProvider.CURSOR
                 ? "Drag the handles to arrange your Codex cards and use the switches to hide the "
                         + "ones you don't need. Model-specific limits such as GPT-5.3-Codex-Spark "
                         + "appear here automatically once OpenAI reports them for your account."
@@ -93,7 +93,7 @@ public final class DashboardReorderActivity extends AppCompatActivity {
         listCard.addView(recycler, new LinearLayout.LayoutParams(-1, -2));
         content.addView(listCard);
 
-        TextView note = Ui.text(this, provider == UsageProvider.CODEX
+        TextView note = Ui.text(this, provider == UsageProvider.CURSOR
                 ? "Changes are saved instantly. Usage-credit balance and reset credits stay hidden "
                         + "when they have nothing to show (zero or below); 5-hour, weekly, "
                         + "monthly, and usage-history cards appear only while OpenAI reports data "
@@ -115,7 +115,7 @@ public final class DashboardReorderActivity extends AppCompatActivity {
     }
 
     private void buildItems() {
-        if (provider != UsageProvider.CODEX) {
+        if (provider != UsageProvider.CURSOR) {
             buildProviderItems();
             return;
         }
@@ -159,10 +159,6 @@ public final class DashboardReorderActivity extends AppCompatActivity {
                 ? Collections.<UsageLimit>emptyList() : snapshot.additionalLimits;
         List<String> sections = new ArrayList<>(DashboardSections.providerSections(snapshot,
                 provider.usualDashboardSections()));
-        if (provider == UsageProvider.CLAUDE_CODE
-                && ProviderPreferences.loadSavedResets(this, provider) != null) {
-            sections.add(DashboardSections.RESET_CREDITS);
-        }
         List<String> ordered = DashboardSections.resolveOrder(
                 ProviderPreferences.getDashboardOrder(this, provider), sections);
         boolean cursor = provider == UsageProvider.CURSOR;

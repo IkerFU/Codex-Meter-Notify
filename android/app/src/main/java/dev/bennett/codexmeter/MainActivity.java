@@ -60,7 +60,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private String lastLaunchedAuthUrl = "";
     private boolean launchSignInRequested;
-    private UsageProvider launchSignInProvider = UsageProvider.CODEX;
+    private UsageProvider launchSignInProvider = UsageProvider.CURSOR;
     /** Provider whose usage the dashboard shows; switched from the One UI bottom tabs. */
     private UsageProvider provider = UsageProvider.DEFAULT;
     private BottomTabLayout providerTabs;
@@ -256,7 +256,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         refreshSelectedProviderIfStale();
         if (SecureTokenStore.isSignedIn(this, UsageProvider.CURSOR)
                 || SecureTokenStore.isSignedIn(this)) {
-            if (ProviderPreferences.getPendingSignIn(this) == UsageProvider.CODEX) {
+            if (ProviderPreferences.getPendingSignIn(this) == UsageProvider.CURSOR) {
                 AppPreferences.setOAuthPending(this, false, "");
             }
             if (AppPreferences.getRefreshOnLaunch(this) && CursorUsageApi.isStale(this)
@@ -572,24 +572,11 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
      * tab refreshes itself when opened with data older than a few minutes.
      */
     private void refreshSelectedProviderIfStale() {
-        if (this.provider == UsageProvider.CLAUDE_CODE
-                && SecureTokenStore.isSignedIn(this, UsageProvider.CLAUDE_CODE)
-                && AppPreferences.getRefreshOnLaunch(this)
-                && ClaudeUsageApi.isStale(this)) {
-            setRefreshing(true);
-            refreshProvider(UsageProvider.CLAUDE_CODE, "tab");
-        } else if (this.provider == UsageProvider.CURSOR
-                && SecureTokenStore.isSignedIn(this, UsageProvider.CURSOR)
+        if (SecureTokenStore.isSignedIn(this, UsageProvider.CURSOR)
                 && AppPreferences.getRefreshOnLaunch(this)
                 && CursorUsageApi.isStale(this)) {
             setRefreshing(true);
             refreshProvider(UsageProvider.CURSOR, "tab");
-        } else if (ProviderUsageApi.handles(this.provider)
-                && SecureTokenStore.isSignedIn(this, this.provider)
-                && AppPreferences.getRefreshOnLaunch(this)
-                && ProviderUsageApi.isStale(this, this.provider)) {
-            setRefreshing(true);
-            refreshProvider(this.provider, "tab");
         }
     }
 
@@ -611,12 +598,12 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             return;
         }
         applyProviderTitle();
-        if (this.content != null && this.provider != UsageProvider.CODEX) {
+        if (this.content != null) {
             this.content.removeAllViews();
-            buildProviderDashboard(this.provider);
+            buildProviderDashboard(UsageProvider.CURSOR);
             return;
         }
-        if (this.content != null) {
+        if (false && this.content != null) {
             this.content.removeAllViews();
             GitHubRelease update = UpdatePreferences.availableUpdate(this);
             if (update != null) {
@@ -631,8 +618,8 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             boolean signedIn = SecureTokenStore.isSignedIn(this);
             if (!signedIn) {
                 Button signIn = Ui.nativePrimaryButton(this,
-                        ProviderPreferences.isSignInPending(this, UsageProvider.CODEX)
-                                ? "Continue sign-in" : "Sign in with ChatGPT");
+                        ProviderPreferences.isSignInPending(this, UsageProvider.CURSOR)
+                                ? "Continue sign-in" : "Sign in with Cursor");
                 signIn.setOnClickListener(view -> startOrContinueSignIn());
                 this.content.addView(signIn, new LinearLayout.LayoutParams(-1, Ui.dp(this, 60)));
                 Ui.addSpacer(this.content, 20);
@@ -762,9 +749,9 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             } else if (DashboardSections.USAGE_CREDITS.equals(key)) {
                 addDashboardCard(column, buildUsageCreditsCard(snapshot.usageCredits));
             } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
-                addDashboardCard(column, buildUsageHistoryCard(UsageProvider.CODEX));
+                addDashboardCard(column, buildUsageHistoryCard(UsageProvider.CURSOR));
             } else if (DashboardSections.RESET_CREDITS.equals(key)) {
-                addDashboardCard(column, buildResetCreditsCard(UsageProvider.CODEX));
+                addDashboardCard(column, buildResetCreditsCard(UsageProvider.CURSOR));
             } else {
                 List<UsageLimit> group = limitsByKey.get(key);
                 if (group == null) {
@@ -829,8 +816,9 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         String spend = CursorSpendText.amountLine(label,
                 limit == null ? "" : limit.meteredFeature, EurRateStore.cached(this));
         UsageWaveView wave = new UsageWaveView(this);
+        String displayMode = AppPreferences.getUsageDisplayMode(this);
         wave.setUsage(label, spend, reset, UsageFormat.estimatedRemaining(pace),
-                UsageDisplay.usedPercent(window),
+                UsageDisplay.percent(window, displayMode), displayMode,
                 window.windowSeconds >= 86_400L
                         ? R.drawable.ic_oui_calendar_week : R.drawable.ic_oui_time,
                 invertedWave, pace.accelerated);
@@ -1019,7 +1007,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             return "Usage-credit balance is not capped";
         }
         if (credits.balance.isEmpty() && !credits.hasCredits) {
-            return "Purchase credits in ChatGPT Codex";
+            return "Purchase credits in Cursor";
         }
         return "Purchased Codex usage-credit balance";
     }
@@ -1074,7 +1062,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         account.addView(avatar, new LinearLayout.LayoutParams(Ui.dp(this, 44.0f), Ui.dp(this, 44.0f)));
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.VERTICAL);
-        String titleText = signedIn ? "ChatGPT account" : "Not connected";
+        String titleText = signedIn ? "Cursor account" : "Not connected";
         TextView title = Ui.text(this, titleText, 18.0f, Ui.mainText(this.dark));
         title.setSingleLine(true);
         identity.addView(title);
@@ -1104,7 +1092,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
 
         LinearLayout linearLayoutHorizontal = Ui.horizontal(this, 16);
         if (!signedIn) {
-            Button button = Ui.button(this, AppPreferences.isOAuthPending(this) ? "Continue sign-in" : "Sign in with ChatGPT", true, this.dark);
+            Button button = Ui.button(this, AppPreferences.isOAuthPending(this) ? "Continue sign-in" : "Sign in with Cursor", true, this.dark);
             button.setOnClickListener(new View.OnClickListener() { // from class: dev.bennett.codexmeter.MainActivity.3
                 @Override // android.view.View.OnClickListener
                 public void onClick(View view) {
@@ -1156,41 +1144,8 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         linearLayout.addView(viewText, layoutParams2);
     }
 
-    /** The Reset credits card, shared by Codex reset credits and Claude Code saved resets. */
     private LinearLayout buildResetCreditsCard(UsageProvider target) {
-        boolean claude = target == UsageProvider.CLAUDE_CODE;
-        boolean signedIn = SecureTokenStore.isSignedIn(this, target);
-        long now = System.currentTimeMillis();
-        ClaudeSavedResets saved = claude ? ProviderPreferences.loadSavedResets(this, target)
-                : null;
-        ResetCreditsSnapshot credits = claude
-                ? (saved == null ? null : saved.toResetCreditsSnapshot(now))
-                : AppPreferences.loadResetCredits(this);
-        int available = credits == null ? 0 : credits.availableCount;
-        long nextExpiry = credits == null ? 0L : credits.nextExpiryMillis(now);
-        // Claude only: Anthropic can hold a reset until you reach a usage limit.
-        boolean usableNow = !claude || (saved != null && saved.usableGrant(now) != null);
-
-        LinearLayout card = Ui.card(this, this.dark);
-        TextView title = Ui.text(this, "Reset credits", 18, Ui.mainText(this.dark));
-        title.setTypeface(Ui.mediumTypeface(this));
-        card.addView(title);
-        card.addView(buildIconDetailRow(R.drawable.ic_oui_battery,
-                resetCreditsTitle(signedIn, available),
-                resetCreditsSummary(signedIn, available, nextExpiry, now)));
-
-        if (signedIn) {
-            card.setOnClickListener(view -> openResetCredits(target));
-            Button button = Ui.nativePrimaryButton(this,
-                    available > 0 ? "Use 1 reset" : "No resets available");
-            button.setEnabled(available > 0 && usableNow);
-            button.setOnClickListener(view -> openResetCredits(target));
-            LinearLayout.LayoutParams buttonParams =
-                    new LinearLayout.LayoutParams(-1, Ui.dp(this, 60.0f));
-            buttonParams.setMargins(0, Ui.dp(this, 16.0f), 0, 0);
-            card.addView(button, buttonParams);
-        }
-        return card;
+        return Ui.card(this, this.dark);
     }
 
     private static String resetCreditsTitle(boolean signedIn, int available) {
@@ -1218,24 +1173,11 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         if (available > 0) {
             return "Expiration details unavailable";
         }
-        return "Earn credits from ChatGPT Codex";
+        return "Cursor usage resets with your billing cycle";
     }
 
-    private void openResetCredits(UsageProvider target) {
-        Ui.startSecondaryActivity(this, ResetCreditActivity.intent(this, target));
-    }
-
-    /**
-     * Prefer the detailed reset-credits cache; fall back to the usage-endpoint summary count.
-     * Unknown inventory never surfaces an empty card.
-     */
     boolean shouldShowResetCreditsCard(UsageSnapshot snapshot) {
-        ResetCreditsSnapshot credits = AppPreferences.loadResetCredits(this);
-        if (credits != null) {
-            return credits.shouldDisplay();
-        }
-        return snapshot != null
-                && ResetCreditsSnapshot.shouldDisplayCount(snapshot.resetCreditsAvailable);
+        return false;
     }
 
     private LinearLayout buildWidgetCard() {
@@ -1297,7 +1239,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
     }
 
     public void startOrContinueSignIn() {
-        startOrContinueSignIn(UsageProvider.CODEX);
+        startOrContinueSignIn(UsageProvider.CURSOR);
     }
 
     public void startOrContinueSignIn(UsageProvider target) {
@@ -1363,7 +1305,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             @Override // java.lang.Runnable
             public void run() {
                 try {
-                    RefreshScheduler.scheduleAtNextReset(applicationContext, UsageApi.refreshAndCache(applicationContext));
+                    RefreshScheduler.scheduleAtNextReset(applicationContext, CursorUsageApi.refreshAndCache(applicationContext));
                     WidgetRenderer.updateAll(applicationContext);
                     MainActivity.this.runOnUiThread(new Runnable() { // from class: dev.bennett.codexmeter.MainActivity.9.1
                         @Override // java.lang.Runnable
@@ -1392,14 +1334,8 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
     }
 
     private void refreshFromPull() {
-        if (this.provider != UsageProvider.CODEX) {
-            if (!SecureTokenStore.isSignedIn(this, this.provider)) {
-                setRefreshing(false);
-                Toast.makeText(this, this.provider.signInLabel() + " to refresh usage.",
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            refreshProvider(this.provider, "pull");
+        if (SecureTokenStore.isSignedIn(this, UsageProvider.CURSOR)) {
+            refreshProvider(UsageProvider.CURSOR, "pull");
             return;
         }
         DiagnosticLog.info(this, "user", "manual_refresh_requested", "source", "pull");
@@ -1414,7 +1350,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         final Context applicationContext = getApplicationContext();
         this.executor.execute(() -> {
             try {
-                RefreshScheduler.scheduleAtNextReset(applicationContext, UsageApi.refreshAndCache(applicationContext));
+                RefreshScheduler.scheduleAtNextReset(applicationContext, CursorUsageApi.refreshAndCache(applicationContext));
                 WidgetRenderer.updateAll(applicationContext);
                 runOnUiThread(() -> {
                     DiagnosticLog.info(applicationContext, "user",
@@ -1437,7 +1373,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
     }
 
     public void confirmSignOut() {
-        AlertDialog dialog = new AppDialog(this).setTitle("Sign out?").setMessage("This removes encrypted ChatGPT tokens and cached usage from this device.").setNegativeButton("Cancel", (DialogInterface.OnClickListener) null).setPositiveButton("Sign out", new DialogInterface.OnClickListener() { // from class: dev.bennett.codexmeter.MainActivity.10
+        AlertDialog dialog = new AppDialog(this).setTitle("Sign out?").setMessage("This removes encrypted Cursor tokens and cached usage from this device.").setNegativeButton("Cancel", (DialogInterface.OnClickListener) null).setPositiveButton("Sign out", new DialogInterface.OnClickListener() { // from class: dev.bennett.codexmeter.MainActivity.10
             @Override // android.content.DialogInterface.OnClickListener
             public void onClick(DialogInterface dialogInterface, int i) {
                 MainActivity.this.signOut();
@@ -1447,7 +1383,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
     }
 
     public void signOut() {
-        ProviderAccounts.signOut(this, UsageProvider.CODEX);
+        ProviderAccounts.signOut(this, UsageProvider.CURSOR);
         rebuild();
     }
 
@@ -1479,16 +1415,6 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             LinearLayout.LayoutParams errorParams = new LinearLayout.LayoutParams(-1, -2);
             errorParams.setMargins(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 14));
             this.content.addView(errorText, errorParams);
-            if (target == UsageProvider.CLAUDE_CODE
-                    && ClaudeUsageApi.SIGN_IN_AGAIN_MESSAGE.equals(error)) {
-                // Signing in again replaces the dead token in place; history and settings stay.
-                Button again = Ui.nativePrimaryButton(this, "Sign in with Claude again");
-                again.setOnClickListener(view -> launchSignIn(target));
-                LinearLayout.LayoutParams againParams =
-                        new LinearLayout.LayoutParams(-1, Ui.dp(this, 56));
-                againParams.setMargins(0, 0, 0, Ui.dp(this, 16));
-                this.content.addView(again, againParams);
-            }
         }
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -1502,12 +1428,6 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
             List<String> available = new ArrayList<>();
             List<String> sections = new ArrayList<>(
                     DashboardSections.providerSections(snapshot, null));
-            // Saved resets hide whenever none are left, like Codex reset credits.
-            ClaudeSavedResets savedResets = target == UsageProvider.CLAUDE_CODE
-                    ? ProviderPreferences.loadSavedResets(this, target) : null;
-            if (savedResets != null && savedResets.shouldDisplay(System.currentTimeMillis())) {
-                sections.add(DashboardSections.RESET_CREDITS);
-            }
             for (String key : sections) {
                 if (DashboardSections.USAGE_HISTORY.equals(key)
                         && (snapshot.fetchedAtMillis <= 0L || (snapshot.fiveHour == null
@@ -1539,8 +1459,6 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
                     inverted = !inverted;
                 } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
                     addDashboardCard(column, buildUsageHistoryCard(target));
-                } else if (DashboardSections.RESET_CREDITS.equals(key)) {
-                    addDashboardCard(column, buildResetCreditsCard(target));
                 } else {
                     UsageLimit limit = limitsByKey.get(key);
                     if (limit == null) continue;
@@ -1562,18 +1480,6 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
                     }
                 }
             }
-        }
-        if (anyUsage && target == UsageProvider.CLAUDE_CODE && snapshot.fiveHour == null
-                && snapshot.weekly != null) {
-            // Verified Ultra accounts have no 5-hour limit since October 2026; say so instead of
-            // leaving people to wonder where the card went.
-            TextView note = Ui.text(this, ClaudeUsageParser.NO_SESSION_LIMIT_NOTE, 13.0f,
-                    Ui.secondaryText(this.dark));
-            note.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
-            noteParams.setMargins(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10),
-                    Ui.dp(this, 12));
-            column.addView(note, 0, noteParams);
         }
         if (!anyUsage) {
             TextView empty = Ui.text(this, "Pull down to load your " + target.displayName
@@ -1609,7 +1515,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         card.addView(title);
         String limits = target == UsageProvider.CURSOR
                 ? " usage and when it refreshes, plus Grok Bot weekly usage and any extra spend on top of your plan."
-                : target == UsageProvider.CLAUDE_CODE
+                : target == UsageProvider.CURSOR
                         ? " 5-hour and weekly limits, plus any model-only allocation your plan "
                                 + "has."
                         : ": " + ProviderCatalog.get(target).meters.toLowerCase(Locale.ROOT) + ".";
@@ -1631,13 +1537,7 @@ public final class MainActivity extends AppCompatActivity implements GlassApp.Ho
         this.executor.execute(() -> {
             String failure = null;
             try {
-                if (target == UsageProvider.CLAUDE_CODE) {
-                    ClaudeUsageApi.refreshAndCache(applicationContext);
-                } else if (target == UsageProvider.CURSOR) {
-                    CursorUsageApi.refreshAndCache(applicationContext);
-                } else if (ProviderUsageApi.handles(target)) {
-                    ProviderUsageApi.refreshAndCache(applicationContext, target);
-                }
+                CursorUsageApi.refreshAndCache(applicationContext);
                 WidgetRenderer.updateAll(applicationContext);
             } catch (Exception e) {
                 failure = safeMessage(e);

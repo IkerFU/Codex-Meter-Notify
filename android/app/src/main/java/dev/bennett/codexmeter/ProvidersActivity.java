@@ -94,57 +94,7 @@ public final class ProvidersActivity extends AppCompatActivity {
 
     /** Provider mark for tabs and rows. */
     static int iconRes(UsageProvider provider) {
-        switch (provider) {
-            case CLAUDE_CODE:
-                return R.drawable.ic_provider_claude_code;
-            case CURSOR:
-                return R.drawable.ic_provider_cursor;
-            case COPILOT:
-                return R.drawable.ic_provider_copilot;
-            case KIMI:
-                return R.drawable.ic_provider_kimi;
-            case FACTORY:
-                return R.drawable.ic_provider_factory;
-            case GROK:
-                return R.drawable.ic_provider_grok;
-            case ANTIGRAVITY:
-                return R.drawable.ic_provider_antigravity;
-            case DEVIN:
-                return R.drawable.ic_provider_devin;
-            case WINDSURF:
-                return R.drawable.ic_provider_windsurf;
-            case AUGMENT:
-                return R.drawable.ic_provider_augment;
-            case CLINE:
-                return R.drawable.ic_provider_cline;
-            case OPENCODE_GO:
-                return R.drawable.ic_provider_opencode_go;
-            case MINIMAX:
-                return R.drawable.ic_provider_minimax;
-            case ZAI:
-                return R.drawable.ic_provider_zai;
-            case KIRO:
-                return R.drawable.ic_provider_kiro;
-            case AMP:
-                return R.drawable.ic_provider_amp;
-            case OPENROUTER:
-                return R.drawable.ic_provider_openrouter;
-            case KILO:
-                return R.drawable.ic_provider_kilo;
-            case CODEBUFF:
-                return R.drawable.ic_provider_codebuff;
-            case SYNTHETIC:
-                return R.drawable.ic_provider_synthetic;
-            case CHUTES:
-                return R.drawable.ic_provider_chutes;
-            case V0:
-                return R.drawable.ic_provider_v0;
-            case WARP:
-                return R.drawable.ic_provider_warp;
-            case CODEX:
-            default:
-                return R.drawable.ic_provider_codex;
-        }
+        return R.drawable.ic_provider_cursor;
     }
 
     private void lockAncestorScrolling() {

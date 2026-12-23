@@ -32,6 +32,7 @@ public final class UsageWaveView extends View {
     private String resetLine = "";
     private String pace = "";
     private int percent;
+    private String displayMode = UsageDisplay.MODE_USED;
     private boolean warning;
     private boolean reduceMotion;
     private float phase;
@@ -53,11 +54,19 @@ public final class UsageWaveView extends View {
 
     public void setUsage(String label, String spendLine, String reset, String paceEstimate,
             int usedPercent, int iconRes, boolean invertedWave, boolean acceleratedWarning) {
+        setUsage(label, spendLine, reset, paceEstimate, usedPercent, UsageDisplay.MODE_USED,
+                iconRes, invertedWave, acceleratedWarning);
+    }
+
+    public void setUsage(String label, String spendLine, String reset, String paceEstimate,
+            int displayedPercent, String mode, int iconRes, boolean invertedWave,
+            boolean acceleratedWarning) {
         title = CursorSpendText.title(label);
         amount = spendLine == null ? "" : spendLine;
-        percent = Math.max(0, Math.min(100, usedPercent));
+        displayMode = UsageDisplay.normalize(mode);
+        percent = Math.max(0, Math.min(100, displayedPercent));
         pace = paceEstimate == null ? "" : paceEstimate;
-        warning = acceleratedWarning || UsageDisplay.tone(percent) >= 2;
+        warning = acceleratedWarning || UsageDisplay.toneForDisplayed(percent, displayMode) >= 2;
         if (animator != null) {
             animator.setDuration(warning ? WARNING_WAVE_DURATION_MS : NORMAL_WAVE_DURATION_MS);
         }
@@ -65,7 +74,7 @@ public final class UsageWaveView extends View {
         resetLine = CursorSpendText.singleReset(reset);
         icon = AppCompatResources.getDrawable(getContext(), iconRes);
         String description = title + (amount.isEmpty() ? "" : ", " + amount)
-                + ", " + percent + " percent used. " + resetLine;
+                + ", " + percent + " percent " + UsageDisplay.suffix(displayMode) + ". " + resetLine;
         if (!pace.isEmpty()) description += ". " + pace.replace("Est.", "Estimated");
         if (warning) description += ". Accelerated usage warning";
         setContentDescription(description);
@@ -136,7 +145,7 @@ public final class UsageWaveView extends View {
         }
         fillPath.lineTo(0, getHeight());
         fillPath.close();
-        fillPaint.setColor(CursorSpendText.usedColorInt(percent));
+        fillPaint.setColor(CursorSpendText.displayColorInt(percent, displayMode));
         canvas.drawPath(fillPath, fillPaint);
 
         int foreground = warning ? (dark ? 0xFFFFFFFF : 0xFF000000) : Ui.mainText(dark);
@@ -177,7 +186,7 @@ public final class UsageWaveView extends View {
         percentPaint.setTextSize(22f * density);
         canvas.drawText(percent + "%", rightCenter, 78f * density, percentPaint);
         percentPaint.setTextSize(11f * density);
-        canvas.drawText("used", rightCenter, 94f * density, percentPaint);
+        canvas.drawText(UsageDisplay.suffix(displayMode), rightCenter, 94f * density, percentPaint);
         percentPaint.setTextSize(22f * density);
     }
 

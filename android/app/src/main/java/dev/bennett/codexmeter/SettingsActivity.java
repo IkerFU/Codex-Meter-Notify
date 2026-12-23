@@ -198,11 +198,6 @@ public final class SettingsActivity extends AppCompatActivity {
                     bindUsagePace();
                     break;
                 case PAGE_RESET_CREDITS:
-                    addPreferencesFromResource(R.xml.preferences_settings_reset_credits);
-                    bindResetCreditAutoUse();
-                    bindClaudeSavedResets();
-                    bindResetStatus();
-                    bindClaudeResetCheck();
                     break;
                 case PAGE_NOTIFICATIONS:
                     addPreferencesFromResource(R.xml.preferences_settings_notifications);
@@ -500,23 +495,7 @@ public final class SettingsActivity extends AppCompatActivity {
 
         /** "Codex 2 · Claude Code none", only for the signed-in providers that have resets. */
         private static String resetCreditsSummary(Context context) {
-            long now = System.currentTimeMillis();
-            List<String> parts = new ArrayList<>();
-            if (SecureTokenStore.isSignedIn(context, UsageProvider.CODEX)) {
-                ResetCreditsSnapshot credits = AppPreferences.loadResetCredits(context);
-                parts.add("Codex " + (credits == null ? "not checked"
-                        : credits.availableCount <= 0 ? "none"
-                        : String.valueOf(credits.availableCount)));
-            }
-            if (SecureTokenStore.isSignedIn(context, UsageProvider.CLAUDE_CODE)) {
-                ClaudeSavedResets saved = ProviderPreferences.loadSavedResets(context,
-                        UsageProvider.CLAUDE_CODE);
-                int count = saved == null ? -1 : saved.availableCount(now);
-                parts.add("Claude Code " + (saved == null ? "not checked"
-                        : count <= 0 ? "none" : String.valueOf(count)));
-            }
-            return parts.isEmpty() ? "For Codex and Claude Code"
-                    : android.text.TextUtils.join(" · ", parts);
+            return "";
         }
 
         /** What starts the Now Bar: "On now", or the automatic triggers that are on. */
@@ -571,12 +550,12 @@ public final class SettingsActivity extends AppCompatActivity {
             add.setKey("account_add");
             add.setTitle("Add account");
             if (accounts.getPreferenceCount() == 0) {
-                add.setSummary("Codex, Claude Code, Cursor, Copilot and more");
+                add.setSummary("Sign in with Cursor");
             }
             add.setIcon(tinted(context, R.drawable.ic_oui_add, dark));
             add.setOnPreferenceClickListener(preference -> {
                 DiagnosticLog.info(context, "user", "add_account_opened");
-                Ui.startSecondaryActivity(requireActivity(), AddAccountActivity.class);
+                Ui.startSecondaryActivity(requireActivity(), SignInActivity.class);
                 return true;
             });
             accounts.addPreference(add);
@@ -648,6 +627,22 @@ public final class SettingsActivity extends AppCompatActivity {
                 return true;
             });
             bindDesign();
+            bindUsageDisplay();
+        }
+
+        private void bindUsageDisplay() {
+            ListPreference display = findPreference("usage_display_ui");
+            if (display == null) return;
+            display.setPersistent(false);
+            display.setValue(AppPreferences.getUsageDisplayMode(requireContext()));
+            display.setOnPreferenceChangeListener((preference, value) -> {
+                String mode = UsageDisplay.normalize(String.valueOf(value));
+                AppPreferences.setUsageDisplayMode(requireContext(), mode);
+                display.setValue(mode);
+                Activity activity = getActivity();
+                if (activity != null) activity.recreate();
+                return true;
+            });
         }
 
         private void bindDesign() {
@@ -756,274 +751,7 @@ public final class SettingsActivity extends AppCompatActivity {
                             DashboardReorderActivity.EXTRA_PROVIDER, provider.id));
         }
 
-        private void bindResetCreditAutoUse() {
-            Context context = requireContext();
-            SwitchPreferenceCompat expiry = findPreference("reset_credit_expiry_auto_apply_ui");
-            ListPreference lead = findPreference("reset_credit_expiry_auto_apply_lead_ui");
-            SwitchPreferenceCompat lowUsage = findPreference("reset_credit_low_usage_auto_use_ui");
-            ListPreference threshold = findPreference("reset_credit_low_usage_threshold_ui");
-            ListPreference metric = findPreference("reset_credit_low_usage_metric_ui");
-
-            expiry.setPersistent(false);
-            expiry.setChecked(ResetAlertPreferences.resetCreditExpiryAutoApplyEnabled(context));
-            lead.setPersistent(false);
-            lead.setValue(String.valueOf(
-                    ResetAlertPreferences.resetCreditExpiryAutoApplyLeadMillis(context)));
-            lead.setVisible(expiry.isChecked());
-            expiry.setOnPreferenceChangeListener((preference, value) -> {
-                boolean enabled = (Boolean) value;
-                ResetAlertPreferences.setResetCreditExpiryAutoApplyEnabled(requireContext(), enabled);
-                lead.setVisible(enabled);
-                ResetNotificationManager.onResetCreditExpiryAutoApplySettingsChanged(
-                        requireContext(), AppPreferences.loadResetCredits(requireContext()));
-                return true;
-            });
-            lead.setOnPreferenceChangeListener((preference, value) -> {
-                ResetAlertPreferences.setResetCreditExpiryAutoApplyLeadMillis(requireContext(),
-                        Long.parseLong(String.valueOf(value)));
-                ResetNotificationManager.onResetCreditExpiryAutoApplySettingsChanged(
-                        requireContext(), AppPreferences.loadResetCredits(requireContext()));
-                return true;
-            });
-
-            lowUsage.setPersistent(false);
-            lowUsage.setChecked(ResetAlertPreferences.resetCreditLowUsageAutoUseEnabled(context));
-            threshold.setPersistent(false);
-            threshold.setValue(String.valueOf(
-                    ResetAlertPreferences.resetCreditLowUsageThreshold(context)));
-            metric.setPersistent(false);
-            metric.setValue(ResetAlertPreferences.resetCreditLowUsageMetric(context));
-            threshold.setVisible(lowUsage.isChecked());
-            metric.setVisible(lowUsage.isChecked());
-            lowUsage.setOnPreferenceChangeListener((preference, value) -> {
-                boolean enabled = (Boolean) value;
-                if (!enabled) {
-                    ResetAlertPreferences.setResetCreditLowUsageAutoUseEnabled(
-                            requireContext(), false);
-                    threshold.setVisible(false);
-                    metric.setVisible(false);
-                    return true;
-                }
-                new AppDialog(requireContext())
-                        .setTitle("Use resets automatically?")
-                        .setMessage("Codex Meter will spend one banked reset when your "
-                                + "remaining usage reaches the level you choose. It checks "
-                                + "after each refresh and skips a limit that refills on its "
-                                + "own within 15 minutes. Used resets cannot be undone.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Turn on", (dialog, which) -> {
-                            ResetAlertPreferences.setResetCreditLowUsageAutoUseEnabled(
-                                    requireContext(), true);
-                            lowUsage.setChecked(true);
-                            threshold.setVisible(true);
-                            metric.setVisible(true);
-                        })
-                        .show();
-                return false;
-            });
-            threshold.setOnPreferenceChangeListener((preference, value) -> {
-                ResetAlertPreferences.setResetCreditLowUsageThreshold(requireContext(),
-                        Integer.parseInt(String.valueOf(value)));
-                return true;
-            });
-            metric.setOnPreferenceChangeListener((preference, value) -> {
-                ResetAlertPreferences.setResetCreditLowUsageMetric(requireContext(),
-                        String.valueOf(value));
-                return true;
-            });
-        }
-
-        /** "Your resets" rows: what each provider has right now; tap opens its reset screen. */
-        private void bindResetStatus() {
-            bindResetStatusRow("reset_credit_status_ui", UsageProvider.CODEX);
-            bindResetStatusRow("claude_saved_reset_status_ui", UsageProvider.CLAUDE_CODE);
-            updateResetStatus();
-        }
-
-        private void bindResetStatusRow(String key, UsageProvider provider) {
-            Preference row = findPreference(key);
-            if (row == null) return;
-            row.setOnPreferenceClickListener(preference -> {
-                if (!SecureTokenStore.isSignedIn(requireContext(), provider)) return true;
-                Ui.startSecondaryActivity(requireActivity(),
-                        ResetCreditActivity.intent(requireContext(), provider));
-                return true;
-            });
-        }
-
         private void updateResetStatus() {
-            Context context = requireContext();
-            long now = System.currentTimeMillis();
-            Preference codex = findPreference("reset_credit_status_ui");
-            if (codex != null) {
-                ResetCreditsSnapshot credits = AppPreferences.loadResetCredits(context);
-                codex.setSummary(!SecureTokenStore.isSignedIn(context, UsageProvider.CODEX)
-                        ? "Sign in to view reset credits"
-                        : credits == null ? "Not checked yet. Refresh the Codex tab."
-                        : resetStatus(context, credits.availableCount,
-                                credits.nextExpiryMillis(now), now));
-            }
-            Preference claude = findPreference("claude_saved_reset_status_ui");
-            if (claude != null) {
-                claude.setSummary(claudeResetStatus(context, now));
-            }
-        }
-
-        /** "Check with Anthropic": one fresh request, then the server's answer in a dialog. */
-        private void bindClaudeResetCheck() {
-            Preference check = findPreference("claude_saved_reset_check_ui");
-            if (check == null) return;
-            check.setOnPreferenceClickListener(preference -> {
-                Context context = requireContext().getApplicationContext();
-                if (!SecureTokenStore.isSignedIn(context, UsageProvider.CLAUDE_CODE)) {
-                    Toast.makeText(context, "Sign in to Claude Code first.",
-                            Toast.LENGTH_SHORT).show();
-                    return true;
-                }
-                preference.setEnabled(false);
-                preference.setSummary("Checking\u2026");
-                new Thread(() -> {
-                    String report = ClaudeResetApi.check(context);
-                    if (getActivity() == null) return;
-                    requireActivity().runOnUiThread(() -> {
-                        if (!isAdded()) return;
-                        preference.setEnabled(true);
-                        preference.setSummary(CHECK_SUMMARY);
-                        updateResetStatus();
-                        new AppDialog(requireContext())
-                                .setTitle("Claude Code resets")
-                                .setMessage(report)
-                                .setPositiveButton("Close", null)
-                                .setNeutralButton("Copy", (dialog, which) -> {
-                                    android.content.ClipboardManager clipboard =
-                                            (android.content.ClipboardManager) requireContext()
-                                                    .getSystemService(Context.CLIPBOARD_SERVICE);
-                                    if (clipboard != null) {
-                                        clipboard.setPrimaryClip(android.content.ClipData
-                                                .newPlainText("Claude Code resets", report));
-                                    }
-                                })
-                                .show();
-                    });
-                }, "claude-reset-check").start();
-                return true;
-            });
-        }
-
-        private static final String CHECK_SUMMARY =
-                "Ask Anthropic now and show what it reports";
-
-        private static String claudeResetStatus(Context context, long now) {
-            if (!SecureTokenStore.isSignedIn(context, UsageProvider.CLAUDE_CODE)) {
-                return "Sign in to view reset credits";
-            }
-            ClaudeSavedResets saved = ProviderPreferences.loadSavedResets(context,
-                    UsageProvider.CLAUDE_CODE);
-            if (ClaudeSavedResets.needsClaudeCodeSignIn(ProviderPreferences.getGrantedScope(
-                    context, UsageProvider.CLAUDE_CODE))) {
-                return "Sign out of Claude Code and sign in again to turn on resets";
-            }
-            if (saved == null) {
-                return "Not checked yet. Tap Check with Anthropic below.";
-            }
-            if (!saved.eligible && saved.availableCount(now) <= 0) {
-                return "Anthropic is not offering resets to this account here"
-                        + (saved.ineligibleReason.isEmpty() ? ""
-                                : " (" + saved.ineligibleReason.replace('_', ' ') + ")");
-            }
-            ResetCreditsSnapshot credits = saved.toResetCreditsSnapshot(now);
-            String status = resetStatus(context, credits.availableCount,
-                    credits.nextExpiryMillis(now), now);
-            if (credits.availableCount > 0 && saved.usableGrant(now) == null) {
-                status += "\n" + saved.unavailableMessage(now);
-            }
-            return status;
-        }
-
-        private static String resetStatus(Context context, int available, long nextExpiry,
-                long now) {
-            String count = available <= 0 ? "No resets available"
-                    : available == 1 ? "1 reset available" : available + " resets available";
-            if (available <= 0 || nextExpiry <= 0L) return count;
-            return count + " · Next expires " + UsageFormat.absolute(context, nextExpiry, now);
-        }
-
-        private void bindClaudeSavedResets() {
-            Context context = requireContext();
-            SwitchPreferenceCompat expiry = findPreference("claude_saved_reset_expiry_ui");
-            ListPreference lead = findPreference("claude_saved_reset_expiry_lead_ui");
-            SwitchPreferenceCompat lowUsage = findPreference("claude_saved_reset_low_usage_ui");
-            ListPreference threshold = findPreference("claude_saved_reset_threshold_ui");
-            ListPreference metric = findPreference("claude_saved_reset_metric_ui");
-            if (expiry == null || lead == null || lowUsage == null || threshold == null
-                    || metric == null) {
-                return;
-            }
-            expiry.setPersistent(false);
-            expiry.setChecked(ResetAlertPreferences.claudeSavedResetExpiryEnabled(context));
-            lead.setPersistent(false);
-            lead.setValue(String.valueOf(
-                    ResetAlertPreferences.claudeSavedResetExpiryLeadMillis(context)));
-            lead.setVisible(expiry.isChecked());
-            expiry.setOnPreferenceChangeListener((preference, value) -> {
-                boolean enabled = (Boolean) value;
-                ResetAlertPreferences.setClaudeSavedResetExpiryEnabled(requireContext(),
-                        enabled);
-                lead.setVisible(enabled);
-                ClaudeResetExpiryReceiver.schedule(requireContext());
-                return true;
-            });
-            lead.setOnPreferenceChangeListener((preference, value) -> {
-                ResetAlertPreferences.setClaudeSavedResetExpiryLeadMillis(requireContext(),
-                        Long.parseLong(String.valueOf(value)));
-                ClaudeResetExpiryReceiver.schedule(requireContext());
-                return true;
-            });
-
-            lowUsage.setPersistent(false);
-            lowUsage.setChecked(ResetAlertPreferences.claudeSavedResetLowUsageEnabled(context));
-            threshold.setPersistent(false);
-            threshold.setValue(String.valueOf(
-                    ResetAlertPreferences.claudeSavedResetThreshold(context)));
-            metric.setPersistent(false);
-            metric.setValue(ResetAlertPreferences.claudeSavedResetMetric(context));
-            threshold.setVisible(lowUsage.isChecked());
-            metric.setVisible(lowUsage.isChecked());
-            lowUsage.setOnPreferenceChangeListener((preference, value) -> {
-                if (!(Boolean) value) {
-                    ResetAlertPreferences.setClaudeSavedResetLowUsageEnabled(requireContext(),
-                            false);
-                    threshold.setVisible(false);
-                    metric.setVisible(false);
-                    return true;
-                }
-                new AppDialog(requireContext())
-                        .setTitle("Use resets automatically?")
-                        .setMessage("Codex Meter will spend one banked reset when your "
-                                + "remaining usage reaches the level you choose. It checks "
-                                + "after each refresh and skips a limit that refills on its "
-                                + "own within 15 minutes. Used resets cannot be undone.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Turn on", (dialog, which) -> {
-                            ResetAlertPreferences.setClaudeSavedResetLowUsageEnabled(
-                                    requireContext(), true);
-                            lowUsage.setChecked(true);
-                            threshold.setVisible(true);
-                            metric.setVisible(true);
-                        })
-                        .show();
-                return false;
-            });
-            threshold.setOnPreferenceChangeListener((preference, value) -> {
-                ResetAlertPreferences.setClaudeSavedResetThreshold(requireContext(),
-                        Integer.parseInt(String.valueOf(value)));
-                return true;
-            });
-            metric.setOnPreferenceChangeListener((preference, value) -> {
-                ResetAlertPreferences.setClaudeSavedResetMetric(requireContext(),
-                        String.valueOf(value));
-                return true;
-            });
         }
 
         private void bindUsagePace() {
@@ -1661,9 +1389,9 @@ public final class SettingsActivity extends AppCompatActivity {
                 long value = new BigDecimal(normalized)
                         .multiply(BigDecimal.valueOf(unitMillis[unitPosition]))
                         .longValueExact();
-                return value >= ResetCreditExpiryReminder.MIN_LEAD_TIME_MS
-                        && value <= ResetCreditExpiryReminder.MAX_LEAD_TIME_MS
-                        && value % ResetCreditExpiryReminder.MIN_LEAD_TIME_MS == 0L
+                return value >= 60L * 60L * 1000L
+                        && value <= 7L * 24L * 60L * 60L * 1000L
+                        && value % (60L * 60L * 1000L) == 0L
                         ? value : null;
             } catch (ArithmeticException | NumberFormatException exception) {
                 return null;
@@ -1707,8 +1435,6 @@ public final class SettingsActivity extends AppCompatActivity {
         }
 
         private void scheduleResetCreditExpiryReminders() {
-            ResetNotificationManager.onResetCreditExpirySettingsChanged(requireContext(),
-                    AppPreferences.loadResetCredits(requireContext()));
         }
 
         private void bindNowBar() {
@@ -1997,7 +1723,7 @@ public final class SettingsActivity extends AppCompatActivity {
                 Preference none = new Preference(context);
                 none.setIconSpaceReserved(false);
                 none.setTitle("No accounts connected");
-                none.setSummary("Sign in to Codex, Claude Code or another service first.");
+                none.setSummary("Sign in to Cursor first.");
                 none.setSelectable(false);
                 apps.addPreference(none);
                 return;
@@ -2132,7 +1858,7 @@ public final class SettingsActivity extends AppCompatActivity {
         private void showAppDetectionDisclosure() {
             Context context = requireContext();
             boolean allowed = AppSessionPreferences.isDetectionAllowed(context);
-            String message = "To show your usage while ChatGPT, Claude or another matched app is "
+            String message = "To show your usage while Cursor or another matched app is "
                     + "open, Codex Meter needs to know which app is in front. Android only offers "
                     + "that through an accessibility service.\n\n"
                     + "Android describes this access as being able to view the screen. Codex "
@@ -2278,7 +2004,7 @@ public final class SettingsActivity extends AppCompatActivity {
                         "Waiting for a low allowance or accelerated usage trigger");
             } else {
                 nowBarMonitorPreference.setSummary(
-                        "Show remaining Codex allowance until the next available usage reset");
+                        "Show Cursor usage until the next available usage reset");
             }
             SwitchPreferenceCompat appSessions = findPreference("now_bar_app_sessions");
             if (appSessions != null) {
@@ -2353,7 +2079,6 @@ public final class SettingsActivity extends AppCompatActivity {
             if (!ResetAlertPreferences.STYLE_OFF.equals(style)) {
                 ResetNotificationManager.ensureChannel(requireContext());
                 ResetNotificationManager.onUsageUpdated(requireContext(), AppPreferences.loadSnapshot(requireContext()));
-                ResetNotificationManager.onResetCreditsUpdated(requireContext(), AppPreferences.loadResetCredits(requireContext()));
             }
             ResetAlertScheduler.scheduleFromSnapshot(requireContext(), AppPreferences.loadSnapshot(requireContext()));
             scheduleResetCreditExpiryReminders();
@@ -2414,7 +2139,7 @@ public final class SettingsActivity extends AppCompatActivity {
                             + "\n" + (signedIn
                             ? SettingsTransfer.sectionSummary(
                             SettingsTransfer.SECTION_AUTHENTICATION)
-                            : "Sign in first to export ChatGPT authentication")
+                            : "Sign in first to export Cursor authentication")
             };
             boolean[] checked = {true, true, true, false};
             new AppDialog(requireContext())
@@ -2491,7 +2216,7 @@ public final class SettingsActivity extends AppCompatActivity {
                         pendingExportNowBar, pendingExportAuthentication);
                 SettingsTransferStore.write(requireContext(), uri, document);
                 String message = document.hasAuthentication()
-                        ? "Exported. Keep this file private — it includes ChatGPT authentication."
+                        ? "Exported. Keep this file private — it includes Cursor authentication."
                         : "Settings exported.";
                 Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
             } catch (Exception exception) {
@@ -2529,7 +2254,7 @@ public final class SettingsActivity extends AppCompatActivity {
             for (int i = 0; i < present.size(); i++) {
                 String section = present.get(i);
                 String warning = SettingsTransfer.isAuthenticationSection(section)
-                        ? "\nWarning: replaces ChatGPT sign-in on this device"
+                        ? "\nWarning: replaces Cursor sign-in on this device"
                         : "";
                 labels[i] = SettingsTransfer.sectionTitle(section)
                         + "\n" + SettingsTransfer.sectionSummary(section) + warning;
@@ -2580,7 +2305,7 @@ public final class SettingsActivity extends AppCompatActivity {
             new AppDialog(requireContext())
                     .setTitle("Import authentication?")
                     .setMessage(SettingsTransfer.SECURITY_WARNING
-                            + "\n\nThis replaces ChatGPT sign-in on this device with the tokens "
+                            + "\n\nThis replaces Cursor sign-in on this device with the tokens "
                             + "from the file.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Import anyway", (dialog, which) ->

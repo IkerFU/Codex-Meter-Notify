@@ -112,16 +112,11 @@ public final class ProviderPreferences {
      * keys in {@link AppPreferences}; every other provider has its own, so layouts never mix.
      */
     public static String getDashboardOrder(Context context, UsageProvider provider) {
-        if (provider == UsageProvider.CODEX) return AppPreferences.getDashboardOrder(context);
         return prefs(context).getString(provider.id + SUFFIX_DASHBOARD_ORDER, "");
     }
 
     public static void setDashboardOrder(Context context, UsageProvider provider,
             List<String> order) {
-        if (provider == UsageProvider.CODEX) {
-            AppPreferences.setDashboardOrder(context, order);
-            return;
-        }
         prefs(context).edit().putString(provider.id + SUFFIX_DASHBOARD_ORDER,
                 DashboardSections.serialize(order)).apply();
     }
@@ -129,53 +124,15 @@ public final class ProviderPreferences {
     /** Whether a card is switched on in one provider's Edit dashboard. */
     public static boolean isDashboardSectionVisible(Context context, UsageProvider provider,
             String key) {
-        if (provider != UsageProvider.CODEX) {
-            return !DashboardSections.isHidden(
-                    prefs(context).getString(provider.id + SUFFIX_DASHBOARD_HIDDEN, ""), key);
-        }
-        if (DashboardSections.FIVE_HOUR.equals(key)) return AppPreferences.showDashboardFiveHour(context);
-        if (DashboardSections.WEEKLY.equals(key)) return AppPreferences.showDashboardWeekly(context);
-        if (DashboardSections.MONTHLY.equals(key)) return AppPreferences.showDashboardMonthly(context);
-        if (DashboardSections.SPEND_CONTROL.equals(key)) {
-            return AppPreferences.showDashboardSpendControl(context);
-        }
-        if (DashboardSections.USAGE_CREDITS.equals(key)) {
-            return AppPreferences.showDashboardUsageCredits(context);
-        }
-        if (DashboardSections.USAGE_HISTORY.equals(key)) {
-            return AppPreferences.showDashboardUsageHistory(context);
-        }
-        if (DashboardSections.RESET_CREDITS.equals(key)) {
-            return AppPreferences.showDashboardResetCredits(context);
-        }
-        return !AppPreferences.isDashboardSectionHidden(context, key);
+        return !DashboardSections.isHidden(
+                prefs(context).getString(provider.id + SUFFIX_DASHBOARD_HIDDEN, ""), key);
     }
 
     public static void setDashboardSectionVisible(Context context, UsageProvider provider,
             String key, boolean visible) {
-        if (provider != UsageProvider.CODEX) {
-            String hidden = prefs(context).getString(provider.id + SUFFIX_DASHBOARD_HIDDEN, "");
-            prefs(context).edit().putString(provider.id + SUFFIX_DASHBOARD_HIDDEN,
-                    DashboardSections.setHidden(hidden, key, !visible)).apply();
-            return;
-        }
-        if (DashboardSections.FIVE_HOUR.equals(key)) {
-            AppPreferences.setShowDashboardFiveHour(context, visible);
-        } else if (DashboardSections.WEEKLY.equals(key)) {
-            AppPreferences.setShowDashboardWeekly(context, visible);
-        } else if (DashboardSections.MONTHLY.equals(key)) {
-            AppPreferences.setShowDashboardMonthly(context, visible);
-        } else if (DashboardSections.SPEND_CONTROL.equals(key)) {
-            AppPreferences.setShowDashboardSpendControl(context, visible);
-        } else if (DashboardSections.USAGE_CREDITS.equals(key)) {
-            AppPreferences.setShowDashboardUsageCredits(context, visible);
-        } else if (DashboardSections.USAGE_HISTORY.equals(key)) {
-            AppPreferences.setShowDashboardUsageHistory(context, visible);
-        } else if (DashboardSections.RESET_CREDITS.equals(key)) {
-            AppPreferences.setShowDashboardResetCredits(context, visible);
-        } else {
-            AppPreferences.setDashboardSectionHidden(context, key, !visible);
-        }
+        String hidden = prefs(context).getString(provider.id + SUFFIX_DASHBOARD_HIDDEN, "");
+        prefs(context).edit().putString(provider.id + SUFFIX_DASHBOARD_HIDDEN,
+                DashboardSections.setHidden(hidden, key, !visible)).apply();
     }
 
     public static void setSelected(Context context, UsageProvider provider) {
@@ -196,21 +153,10 @@ public final class ProviderPreferences {
     }
 
     public static UsageSnapshot loadSnapshot(Context context, UsageProvider provider) {
-        if (provider == UsageProvider.CODEX) {
-            return AppPreferences.loadSnapshot(context);
-        }
         String json = prefs(context).getString(provider.id + SUFFIX_SNAPSHOT, null);
         if (json == null || json.isEmpty()) return null;
         try {
-            UsageSnapshot snapshot = UsageSnapshot.fromJson(new JSONObject(json));
-            if (provider == UsageProvider.CLAUDE_CODE) {
-                // Badges saved before Anthropic's October 2026 rename read "Max 5x"/"Max 20x".
-                String renamed = ClaudeUsageParser.currentPlanName(snapshot.planType);
-                if (!renamed.equals(snapshot.planType)) {
-                    snapshot = snapshot.withPlanType(renamed);
-                }
-            }
-            return snapshot;
+            return UsageSnapshot.fromJson(new JSONObject(json));
         } catch (Exception ignored) {
             return null;
         }
@@ -218,9 +164,6 @@ public final class ProviderPreferences {
 
     public static boolean saveSnapshot(Context context, UsageProvider provider,
             UsageSnapshot snapshot) {
-        if (provider == UsageProvider.CODEX) {
-            return AppPreferences.saveSnapshot(context, snapshot);
-        }
         boolean saved;
         try {
             saved = prefs(context).edit()
@@ -231,25 +174,17 @@ public final class ProviderPreferences {
         } catch (Exception ignored) {
             return false;
         }
-        // Codex reaches the live monitor through UsageApi; other providers only show there
-        // while their app is open.
         if (saved) NowBarManager.onProviderUsageUpdated(context, provider, snapshot);
+        if (saved) PhoneWearSync.pushUsage(context, snapshot);
         if (saved) PhoneWearSync.pushProviders(context);
         return saved;
     }
 
     public static String getLastError(Context context, UsageProvider provider) {
-        if (provider == UsageProvider.CODEX) {
-            return AppPreferences.getLastError(context);
-        }
         return prefs(context).getString(provider.id + SUFFIX_ERROR, "");
     }
 
     public static void setLastError(Context context, UsageProvider provider, String message) {
-        if (provider == UsageProvider.CODEX) {
-            AppPreferences.setLastError(context, message);
-            return;
-        }
         prefs(context).edit()
                 .putString(provider.id + SUFFIX_ERROR, message == null ? "" : message)
                 .putLong(provider.id + SUFFIX_ERROR_AT, System.currentTimeMillis())
@@ -266,31 +201,6 @@ public final class ProviderPreferences {
         prefs(context).edit().putString(provider.id + SUFFIX_EMAIL, email).apply();
     }
 
-    /** Saved usage-limit resets (Claude Code); null when none were reported. */
-    public static ClaudeSavedResets loadSavedResets(Context context, UsageProvider provider) {
-        String json = prefs(context).getString(provider.id + SUFFIX_SAVED_RESETS, null);
-        if (json == null || json.isEmpty()) return null;
-        try {
-            return ClaudeSavedResets.fromJson(new JSONObject(json));
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    public static void saveSavedResets(Context context, UsageProvider provider,
-            ClaudeSavedResets resets) {
-        SharedPreferences.Editor editor = prefs(context).edit();
-        try {
-            if (resets == null) {
-                editor.remove(provider.id + SUFFIX_SAVED_RESETS);
-            } else {
-                editor.putString(provider.id + SUFFIX_SAVED_RESETS, resets.toJson().toString());
-            }
-        } catch (Exception ignored) {
-            editor.remove(provider.id + SUFFIX_SAVED_RESETS);
-        }
-        editor.apply();
-    }
 
     /** Scopes the provider granted at sign-in; empty when signed in before this was saved. */
     public static String getGrantedScope(Context context, UsageProvider provider) {
@@ -434,9 +344,6 @@ public final class ProviderPreferences {
 
     public static UsageHistory loadUsageHistory(Context context, UsageProvider provider,
             String kind) {
-        if (provider == UsageProvider.CODEX) {
-            return AppPreferences.loadUsageHistory(context, kind);
-        }
         String stored = prefs(context).getString(provider.id + SUFFIX_HISTORY + kind, null);
         if (stored == null || stored.isEmpty()) return UsageHistory.empty(kind);
         try {
@@ -449,9 +356,6 @@ public final class ProviderPreferences {
     public static boolean saveUsageHistory(Context context, UsageProvider provider,
             UsageHistory history) {
         if (history == null) return false;
-        if (provider == UsageProvider.CODEX) {
-            return AppPreferences.saveUsageHistory(context, history);
-        }
         try {
             return prefs(context).edit()
                     .putString(provider.id + SUFFIX_HISTORY + history.kind,
@@ -463,10 +367,6 @@ public final class ProviderPreferences {
     }
 
     public static void clearUsageHistory(Context context, UsageProvider provider) {
-        if (provider == UsageProvider.CODEX) {
-            AppPreferences.clearUsageHistory(context);
-            return;
-        }
         prefs(context).edit()
                 .remove(provider.id + SUFFIX_HISTORY + UsageHistory.FIVE_HOUR)
                 .remove(provider.id + SUFFIX_HISTORY + UsageHistory.WEEKLY)
@@ -476,7 +376,6 @@ public final class ProviderPreferences {
 
     /** Removes cached usage, history, errors, and identity for a non-Codex provider. */
     public static void clearProvider(Context context, UsageProvider provider) {
-        if (provider == UsageProvider.CODEX) return;
         prefs(context).edit()
                 .remove(provider.id + SUFFIX_HISTORY + UsageHistory.FIVE_HOUR)
                 .remove(provider.id + SUFFIX_HISTORY + UsageHistory.WEEKLY)

@@ -27,13 +27,12 @@ public final class SecureTokenStore {
     private SecureTokenStore() {
     }
 
-    /** Codex (ChatGPT) credentials: the original, unchanged storage slot. */
     public static void save(Context context, AuthTokens authTokens) throws Exception {
-        save(context, UsageProvider.CODEX, authTokens);
+        save(context, UsageProvider.CURSOR, authTokens);
     }
 
     public static AuthTokens load(Context context) {
-        return load(context, UsageProvider.CODEX);
+        return load(context, UsageProvider.CURSOR);
     }
 
     public static boolean isSignedIn(Context context) {
@@ -41,21 +40,19 @@ public final class SecureTokenStore {
     }
 
     public static void clear(Context context) {
-        clear(context, UsageProvider.CODEX);
+        clear(context, UsageProvider.CURSOR);
     }
 
     public static boolean isSignedIn(Context context, UsageProvider provider) {
         return load(context, provider) != null;
     }
 
-    /** Each provider gets its own prefs file and Keystore key so sign-outs never cross over. */
     private static String prefsName(UsageProvider provider) {
-        return provider == UsageProvider.CODEX ? PREFS : "secure_auth_" + provider.id + "_v1";
+        return "secure_auth_" + provider.id + "_v1";
     }
 
     private static String keyAlias(UsageProvider provider) {
-        return provider == UsageProvider.CODEX ? KEY_ALIAS
-                : "codex_meter_" + provider.id + "_auth_key_v1";
+        return "codex_meter_" + provider.id + "_auth_key_v1";
     }
 
     public static void save(Context context, UsageProvider provider, AuthTokens authTokens)

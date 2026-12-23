@@ -44,7 +44,7 @@ public final class UsagePacePreferences {
 
     public static UsagePace.Assessment assess(Context context, UsageSnapshot snapshot,
             UsageWindow window, long nowMillis) {
-        return assess(context, UsageProvider.CODEX, snapshot, window, nowMillis);
+        return assess(context, UsageProvider.CURSOR, snapshot, window, nowMillis);
     }
 
     /**
@@ -58,7 +58,7 @@ public final class UsagePacePreferences {
         }
         String kind = window == snapshot.weekly ? UsageHistory.WEEKLY
                 : window == snapshot.monthly ? UsageHistory.MONTHLY : UsageHistory.FIVE_HOUR;
-        if (provider != UsageProvider.CODEX && window != snapshot.fiveHour
+        if (provider != UsageProvider.CURSOR && window != snapshot.fiveHour
                 && window != snapshot.weekly && window != snapshot.monthly) {
             // Extra meters (a Fable-only allocation, extra usage) have no history of their own yet.
             return UsagePace.assess(window, snapshot.fetchedAtMillis, nowMillis,

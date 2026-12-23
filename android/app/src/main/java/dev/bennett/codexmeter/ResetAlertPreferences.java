@@ -8,7 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/* JADX INFO: loaded from: classes.dex */
+/** Reset-window alert preferences. Credit auto-use belonged to removed providers. */
 public final class ResetAlertPreferences {
     private static final String KEY_METRIC = "metric";
     private static final String KEY_RESET_CREDIT_EXPIRY = "reset_credit_expiry";
@@ -44,6 +44,8 @@ public final class ResetAlertPreferences {
     public static final String STYLE_SILENT = "silent";
     public static final long DEFAULT_RESET_CREDIT_EXPIRY_LEAD_TIME_MS =
             24L * 60L * 60L * 1000L;
+    private static final long DEFAULT_LEAD_MS = 30L * 60L * 1000L;
+    private static final int DEFAULT_THRESHOLD = 25;
 
     private ResetAlertPreferences() {
     }
@@ -119,18 +121,16 @@ public final class ResetAlertPreferences {
         prefs(context).edit().putBoolean(KEY_RESET_CREDIT_EXPIRY_AUTO_APPLY, enabled).apply();
     }
 
-    /** How long before expiry an unused credit is used automatically. */
     public static long resetCreditExpiryAutoApplyLeadMillis(Context context) {
-        return ResetCreditExpiryApply.normalizeLead(prefs(context).getLong(
-                KEY_RESET_CREDIT_EXPIRY_AUTO_APPLY_LEAD, ResetCreditExpiryApply.DEFAULT_LEAD_MS));
+        return normalizeLead(prefs(context).getLong(
+                KEY_RESET_CREDIT_EXPIRY_AUTO_APPLY_LEAD, DEFAULT_LEAD_MS));
     }
 
     public static void setResetCreditExpiryAutoApplyLeadMillis(Context context, long leadMillis) {
         prefs(context).edit().putLong(KEY_RESET_CREDIT_EXPIRY_AUTO_APPLY_LEAD,
-                ResetCreditExpiryApply.normalizeLead(leadMillis)).apply();
+                normalizeLead(leadMillis)).apply();
     }
 
-    /** Off by default: spending a credit early is a choice the user makes. */
     public static boolean resetCreditLowUsageAutoUseEnabled(Context context) {
         return prefs(context).getBoolean(KEY_RESET_CREDIT_LOW_USAGE_AUTO_USE, false);
     }
@@ -140,27 +140,25 @@ public final class ResetAlertPreferences {
     }
 
     public static int resetCreditLowUsageThreshold(Context context) {
-        return ResetCreditLowUsageAutoUse.normalizeThreshold(prefs(context).getInt(
-                KEY_RESET_CREDIT_LOW_USAGE_THRESHOLD,
-                ResetCreditLowUsageAutoUse.DEFAULT_THRESHOLD));
+        return normalizeThreshold(prefs(context).getInt(
+                KEY_RESET_CREDIT_LOW_USAGE_THRESHOLD, DEFAULT_THRESHOLD));
     }
 
     public static void setResetCreditLowUsageThreshold(Context context, int threshold) {
         prefs(context).edit().putInt(KEY_RESET_CREDIT_LOW_USAGE_THRESHOLD,
-                ResetCreditLowUsageAutoUse.normalizeThreshold(threshold)).apply();
+                normalizeThreshold(threshold)).apply();
     }
 
     public static String resetCreditLowUsageMetric(Context context) {
-        return ResetCreditLowUsageAutoUse.normalizeMetric(prefs(context).getString(
-                KEY_RESET_CREDIT_LOW_USAGE_METRIC, ResetCreditLowUsageAutoUse.METRIC_BOTH));
+        return normalizeMetric(prefs(context).getString(
+                KEY_RESET_CREDIT_LOW_USAGE_METRIC, METRIC_BOTH));
     }
 
     public static void setResetCreditLowUsageMetric(Context context, String metric) {
         prefs(context).edit().putString(KEY_RESET_CREDIT_LOW_USAGE_METRIC,
-                ResetCreditLowUsageAutoUse.normalizeMetric(metric)).apply();
+                normalizeMetric(metric)).apply();
     }
 
-    /** On by default, like Codex: a reset about to expire is otherwise lost. */
     public static boolean claudeSavedResetExpiryEnabled(Context context) {
         return prefs(context).getBoolean(KEY_CLAUDE_SAVED_RESET_EXPIRY, true);
     }
@@ -170,16 +168,15 @@ public final class ResetAlertPreferences {
     }
 
     public static long claudeSavedResetExpiryLeadMillis(Context context) {
-        return ResetCreditExpiryApply.normalizeLead(prefs(context).getLong(
-                KEY_CLAUDE_SAVED_RESET_EXPIRY_LEAD, ResetCreditExpiryApply.DEFAULT_LEAD_MS));
+        return normalizeLead(prefs(context).getLong(
+                KEY_CLAUDE_SAVED_RESET_EXPIRY_LEAD, DEFAULT_LEAD_MS));
     }
 
     public static void setClaudeSavedResetExpiryLeadMillis(Context context, long leadMillis) {
         prefs(context).edit().putLong(KEY_CLAUDE_SAVED_RESET_EXPIRY_LEAD,
-                ResetCreditExpiryApply.normalizeLead(leadMillis)).apply();
+                normalizeLead(leadMillis)).apply();
     }
 
-    /** Off by default: spending a saved reset early is a choice the user makes. */
     public static boolean claudeSavedResetLowUsageEnabled(Context context) {
         return prefs(context).getBoolean(KEY_CLAUDE_SAVED_RESET_LOW_USAGE, false);
     }
@@ -189,23 +186,23 @@ public final class ResetAlertPreferences {
     }
 
     public static int claudeSavedResetThreshold(Context context) {
-        return ResetCreditLowUsageAutoUse.normalizeThreshold(prefs(context).getInt(
-                KEY_CLAUDE_SAVED_RESET_THRESHOLD, ResetCreditLowUsageAutoUse.DEFAULT_THRESHOLD));
+        return normalizeThreshold(prefs(context).getInt(
+                KEY_CLAUDE_SAVED_RESET_THRESHOLD, DEFAULT_THRESHOLD));
     }
 
     public static void setClaudeSavedResetThreshold(Context context, int threshold) {
         prefs(context).edit().putInt(KEY_CLAUDE_SAVED_RESET_THRESHOLD,
-                ResetCreditLowUsageAutoUse.normalizeThreshold(threshold)).apply();
+                normalizeThreshold(threshold)).apply();
     }
 
     public static String claudeSavedResetMetric(Context context) {
-        return ResetCreditLowUsageAutoUse.normalizeMetric(prefs(context).getString(
-                KEY_CLAUDE_SAVED_RESET_METRIC, ResetCreditLowUsageAutoUse.METRIC_BOTH));
+        return normalizeMetric(prefs(context).getString(
+                KEY_CLAUDE_SAVED_RESET_METRIC, METRIC_BOTH));
     }
 
     public static void setClaudeSavedResetMetric(Context context, String metric) {
         prefs(context).edit().putString(KEY_CLAUDE_SAVED_RESET_METRIC,
-                ResetCreditLowUsageAutoUse.normalizeMetric(metric)).apply();
+                normalizeMetric(metric)).apply();
     }
 
     public static List<Long> getResetCreditExpiryLeadTimes(Context context) {
@@ -242,8 +239,21 @@ public final class ResetAlertPreferences {
     }
 
     private static boolean validExpiryLeadTime(long value) {
-        return value >= ResetCreditExpiryReminder.MIN_LEAD_TIME_MS
-                && value <= ResetCreditExpiryReminder.MAX_LEAD_TIME_MS;
+        return value >= 60L * 60L * 1000L && value <= 7L * 24L * 60L * 60L * 1000L;
+    }
+
+    private static long normalizeLead(long leadMillis) {
+        if (leadMillis < 60_000L) return DEFAULT_LEAD_MS;
+        return Math.min(leadMillis, 7L * 24L * 60L * 60L * 1000L);
+    }
+
+    private static int normalizeThreshold(int threshold) {
+        return isValidThreshold(threshold) ? threshold : DEFAULT_THRESHOLD;
+    }
+
+    private static String normalizeMetric(String metric) {
+        if (METRIC_FIVE_HOUR.equals(metric) || METRIC_WEEKLY.equals(metric)) return metric;
+        return METRIC_BOTH;
     }
 
     private static boolean isValidThreshold(int i) {
